@@ -9,6 +9,7 @@ const STYLES = [
   ['variegated', 'Multicolor', 'changes color every few stitches'],
   ['stripe', 'Self-striping', 'wide bands of color'],
   ['ombre', 'Ombre', 'a slow fade from one color to the next'],
+  ['speckle', 'Speckled', 'one main color (the first) with little flecks'],
 ]
 
 // Your yarn: every skein as a swatch. Click one to fix its colors, count or name.
@@ -141,6 +142,7 @@ function YarnEditor({ yarn, isNew, onSave, onRemove, onClose }) {
             label={draft.style === 'solid' ? 'the color' : `color ${pickingFor + 1} (click a color above to switch)`} />
         </fieldset>
 
+        {draft.link && <a href={draft.link} target="_blank" rel="noreferrer" className="block text-sm text-accent underline">See this yarn at the store ↗</a>}
         <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={draft.sparkle} onChange={(e) => set({ sparkle: e.target.checked })} /> ✨ Sparkle</label>
         <label className="flex items-center gap-2 text-sm">How many skeins
           <input type="number" min="0" value={draft.qty ?? ''} onChange={(e) => set({ qty: e.target.value === '' ? null : Math.max(0, Number(e.target.value)) })}

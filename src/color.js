@@ -157,6 +157,13 @@ function yarnColorAt(yarn, cols, x, y, w, h) {
   const n = cols.length
   if (n === 1 || yarn.style === 'solid') return cols[0]
   if (yarn.style === 'stripe') return cols[Math.floor(y / Math.max(3, Math.round(h / (n * 4)))) % n]
+  if (yarn.style === 'speckle') {
+    // mostly the first color, with little flecks of the others
+    const fleck = Math.max(2, Math.round(w / 180))
+    const fx = Math.floor(x / fleck)
+    const fy = Math.floor(y / fleck)
+    return hash(fx * 3 + 11, fy * 5 + 7) < 0.13 ? cols[1 + Math.floor(hash(fx, fy + 99) * (n - 1))] : cols[0]
+  }
   if (yarn.style === 'ombre') {
     const t = (y / Math.max(1, h - 1)) * (n - 1)
     const i = Math.min(n - 2, Math.floor(t))
@@ -225,6 +232,10 @@ export function swatchBackground(yarn) {
   let base
   if (c.length === 1 || yarn.style === 'solid') base = `linear-gradient(${c[0]}, ${c[0]})`
   else if (yarn.style === 'ombre') base = `linear-gradient(180deg, ${c.join(', ')})`
+  else if (yarn.style === 'speckle') {
+    const dots = c.slice(1).map((x, i) => `radial-gradient(circle at ${20 + i * 23}% ${30 + ((i * 37) % 50)}%, ${x} 0 1.6px, transparent 2.2px) 0 0 / ${11 + i * 3}px ${11 + i * 3}px`)
+    base = `${dots.join(', ')}, linear-gradient(${c[0]}, ${c[0]})`
+  }
   else {
     const size = yarn.style === 'stripe' ? 10 : 6
     const angle = yarn.style === 'stripe' ? 0 : 115

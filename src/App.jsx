@@ -30,6 +30,21 @@ export default function App() {
   const [loaded, setLoaded] = useState(false)
   const [storageProblem, setStorageProblem] = useState(false)
 
+  // Yarns still on a guessed color pick up the measured one from the starting list (keeps your counts;
+  // yarns you've edited are left alone)
+  useEffect(() => {
+    setYarns((prev) => {
+      let changed = false
+      const next = prev.map((yn) => {
+        const measured = STARTER_YARNS.find((s) => s.id === yn.id && !s.guessed)
+        if (!yn.guessed || !measured) return yn
+        changed = true
+        return { ...measured, qty: yn.qty }
+      })
+      return changed ? next : prev
+    })
+  }, [setYarns])
+
   useEffect(() => {
     loadPatterns()
       .then((ps) => setPatterns(ps.sort((a, b) => a.created - b.created)))
