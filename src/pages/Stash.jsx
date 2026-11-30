@@ -1,6 +1,6 @@
-import { useMemo, useRef, useState } from 'react'
-import { rgbToHex } from '../color'
-import { uid } from '../store'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { rgbToHex, swatchBackground } from '../color'
+import { shrinkPhoto, uid } from '../store'
 import { STARTER_YARNS } from '../yarns'
 import { Button, Card, Modal, Swatch } from '../components/ui'
 
@@ -13,8 +13,15 @@ const STYLES = [
 ]
 
 // Your yarn: every skein as a swatch. Click one to fix its colors, count or name.
-export default function Stash({ yarns, setYarns }) {
+export default function Stash({ yarns, setYarns, yarnPhotos, setYarnPhoto }) {
   const [search, setSearch] = useState('')
+  const photoInput = useRef(null)
+  const [photoFor, setPhotoFor] = useState(null) // which yarn the next chosen photo belongs to
+  const askPhoto = (id) => { setPhotoFor(id); photoInput.current.click() }
+  async function takePhoto(file) {
+    if (!file || !photoFor) return
+    try { setYarnPhoto(photoFor, await shrinkPhoto(file)) } catch (e) { alert(e.message) }
+  }
   const [filter, setFilter] = useState('all')
   const [editing, setEditing] = useState(null) // a copy of the yarn being edited
 
@@ -51,7 +58,7 @@ export default function Stash({ yarns, setYarns }) {
 
       {guessedCount > 0 && (
         <p className="mt-4 rounded-2xl bg-accent-soft px-4 py-3 text-sm">
-          🎨 {guessedCount} yarns still have <b>estimated</b> colors, guessed from their names. Click one and use <b>Pick from a photo</b> with a picture of the skein to get it right.
+          🎨 {guessedCount} yarns still have <b>estimated</b> colors, guessed from their names. Add your photo of the skein (the 📷 half of the card), then open the yarn and click your photo to take its real color.
         </p>
       )}
 
@@ -67,8 +74,14 @@ export default function Stash({ yarns, setYarns }) {
       <div className="mt-5 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
         {list.map((yn) => (
           <Card key={yn.id} className={`flex flex-col p-0! overflow-hidden ${yn.qty === 0 ? 'opacity-55' : ''}`}>
-            <button type="button" onClick={() => setEditing({ ...yn })} className="text-left" aria-label={`Edit ${yn.name}`}>
-              <Swatch yarn={yn} className="h-24 w-full rounded-none! border-0!" />
+            {/* half the site's color, half your photo of the skein */}
+            <div className="flex h-24">
+              <button type="button" onClick={() => setEditing({ ...yn })} className="w-1/2" style={{ background: swatchBackground(yn) }} aria-label={`Edit ${yn.name}`} />
+              {yarnPhotos[yn.id]
+                ? <button type="button" onClick={() => setEditing({ ...yn })} className="w-1/2" aria-label={`Edit ${yn.name}`}><img src={yarnPhotos[yn.id]} alt={`My ${yn.name}`} className="h-full w-full object-cover" /></button>
+                : <button type="button" onClick={() => askPhoto(yn.id)} className="flex w-1/2 flex-col items-center justify-center gap-1 border-l border-dashed border-line bg-page text-xs text-muted hover:text-accent"><span className="text-lg">📷</span>Add your photo</button>}
+            </div>
+            <button type="button" onClick={() => setEditing({ ...yn })} className="text-left">
               <span className="block px-3 pt-2 font-medium leading-tight">{yn.name}</span>
               <span className="block px-3 text-xs text-muted">{yn.guessed ? 'estimated color · ' : ''}{STYLES.find((s) => s[0] === yn.style)?.[1]}{yn.sparkle ? ' · sparkle' : ''}</span>
             </button>
@@ -86,22 +99,23 @@ export default function Stash({ yarns, setYarns }) {
         Want the original list back? <button type="button" className="underline hover:text-accent" onClick={() => confirm('Put back the starting yarn list? Your color edits and counts will be lost.') && setYarns(STARTER_YARNS)}>Start over</button>
       </p>
 
-      {editing && <YarnEditor yarn={editing} isNew={!yarns.some((yn) => yn.id === editing.id)} onSave={save} onRemove={remove} onClose={() => setEditing(null)} />}
+      <input ref={photoInput} type="file" accept="image/*" className="hidden" onChange={(e) => { takePhoto(e.target.files[0]); e.target.value = '' }} />
+      {editing && <YarnEditor yarn={editing} isNew={!yarns.some((yn) => yn.id === editing.id)} onSave={save} onRemove={remove} onClose={() => setEditing(null)}
+        photo={yarnPhotos[editing.id]} onPhoto={(dataUrl) => setYarnPhoto(editing.id, dataUrl)} />}
     </>
   )
 }
 
-function YarnEditor({ yarn, isNew, onSave, onRemove, onClose }) {
+function YarnEditor({ yarn, isNew, onSave, onRemove, onClose, photo, onPhoto }) {
   const [draft, setDraft] = useState(yarn)
   const [pickingFor, setPickingFor] = useState(0) // which color "Pick from a photo" sets
-  const [photo, setPhoto] = useState(null)
   const set = (changes) => setDraft((d) => ({ ...d, ...changes }))
   const setColor = (i, hex) => set({ colors: draft.colors.map((c, k) => (k === i ? hex : c)), guessed: false })
 
   return (
     <Modal title={isNew ? 'Add a yarn' : 'Edit yarn'} onClose={onClose}>
       <form onSubmit={(e) => { e.preventDefault(); if (draft.name.trim()) onSave({ ...draft, name: draft.name.trim() }) }} className="space-y-4">
-        <Swatch yarn={draft} className="h-20 w-full" />
+        <Swatch yarn={draft} photo={photo} className="h-24 w-full" />
         <label className="block text-sm font-medium">Name
           <input autoFocus={isNew} value={draft.name} onChange={(e) => set({ name: e.target.value })} required
             className="mt-1 w-full rounded-xl border border-line bg-page px-3 py-2 font-normal outline-none focus:border-accent" />
@@ -138,7 +152,7 @@ function YarnEditor({ yarn, isNew, onSave, onRemove, onClose }) {
               <Button variant="outline" className="py-1!" onClick={() => set({ colors: [...draft.colors, draft.colors.at(-1)] })}>+ color</Button>
             )}
           </div>
-          <PhotoPicker photo={photo} setPhoto={setPhoto} onPick={(hex) => setColor(Math.min(pickingFor, draft.colors.length - 1), hex)}
+          <PhotoPicker src={photo} onNewPhoto={onPhoto} onPick={(hex) => setColor(Math.min(pickingFor, draft.colors.length - 1), hex)}
             label={draft.style === 'solid' ? 'the color' : `color ${pickingFor + 1} (click a color above to switch)`} />
         </fieldset>
 
@@ -159,25 +173,29 @@ function YarnEditor({ yarn, isNew, onSave, onRemove, onClose }) {
   )
 }
 
-// Upload a photo of the skein, then click it to take that color (averaged over a small spot, so one
-// shadowy stitch doesn't throw it off)
-function PhotoPicker({ photo, setPhoto, onPick, label }) {
+// Your photo of the skein: shown next to the site's color on the card, and here you can click it to take a
+// color from it (averaged over a small spot, so one shadowy stitch doesn't throw it off)
+function PhotoPicker({ src, onNewPhoto, onPick, label }) {
   const canvasRef = useRef(null)
   const fileRef = useRef(null)
+  const [error, setError] = useState('')
 
-  function load(file) {
-    if (!file) return
+  useEffect(() => {
+    if (!src) return
     const img = new Image()
     img.onload = () => {
-      const scale = Math.min(1, 440 / Math.max(img.width, img.height))
       const c = canvasRef.current
-      c.width = Math.round(img.width * scale)
-      c.height = Math.round(img.height * scale)
-      c.getContext('2d', { willReadFrequently: true }).drawImage(img, 0, 0, c.width, c.height)
-      URL.revokeObjectURL(img.src)
-      setPhoto(true)
+      if (!c) return
+      c.width = img.width
+      c.height = img.height
+      c.getContext('2d', { willReadFrequently: true }).drawImage(img, 0, 0)
     }
-    img.src = URL.createObjectURL(file)
+    img.src = src
+  }, [src])
+
+  async function load(file) {
+    if (!file) return
+    try { onNewPhoto(await shrinkPhoto(file)); setError('') } catch (e) { setError(e.message) }
   }
   function pick(e) {
     const c = canvasRef.current
@@ -195,9 +213,13 @@ function PhotoPicker({ photo, setPhoto, onPick, label }) {
   return (
     <div className="mt-3">
       <input ref={fileRef} type="file" accept="image/*" className="hidden" onChange={(e) => { load(e.target.files[0]); e.target.value = '' }} />
-      <Button variant="outline" className="py-1!" onClick={() => fileRef.current.click()}>📷 {photo ? 'Use a different photo' : 'Pick from a photo'}</Button>
-      <canvas ref={canvasRef} onClick={pick} className={`mt-2 max-w-full cursor-crosshair rounded-xl ${photo ? '' : 'hidden'}`} />
-      {photo && <p className="mt-1 text-xs text-muted">Click the yarn in the photo to set {label}.</p>}
+      <div className="flex flex-wrap gap-2">
+        <Button variant="outline" className="py-1!" onClick={() => fileRef.current.click()}>📷 {src ? 'Replace my photo' : 'Add my photo of this yarn'}</Button>
+        {src && <Button variant="quiet" className="py-1!" onClick={() => confirm('Remove your photo of this yarn?') && onNewPhoto(null)}>Remove photo</Button>}
+      </div>
+      {error && <p className="mt-1 text-xs text-accent">{error}</p>}
+      <canvas ref={canvasRef} onClick={pick} className={`mt-2 max-h-72 max-w-full cursor-crosshair rounded-xl ${src ? '' : 'hidden'}`} />
+      {src && <p className="mt-1 text-xs text-muted">Click the yarn in your photo to set {label}. Your photo is saved right away.</p>}
     </div>
   )
 }

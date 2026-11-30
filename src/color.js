@@ -16,7 +16,7 @@ const dist2 = (a, b) => (a[0] - b[0]) ** 2 + (a[1] - b[1]) ** 2 + (a[2] - b[2]) 
 export const colorDistance = (a, b) => Math.sqrt(dist2(hexToRgb(a), hexToRgb(b)))
 
 // A repeatable "random" number in [0, 1) for a pixel, so sparkles and color changes don't flicker between redraws
-function hash(x, y) {
+export function hash(x, y) {
   let h = (x * 374761393 + y * 668265263) | 0
   h = Math.imul(h ^ (h >>> 13), 1274126177)
   return ((h ^ (h >>> 16)) >>> 0) / 4294967296

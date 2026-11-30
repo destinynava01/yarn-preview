@@ -1,13 +1,15 @@
 import { useEffect, useState } from 'react'
-import { forgetPattern, loadPatterns, storePattern, useStored } from './store'
+import { forgetPattern, forgetYarnPhoto, loadPatterns, loadYarnPhotos, storePattern, storeYarnPhoto, useStored } from './store'
 import { STARTER_YARNS } from './yarns'
 import Preview from './pages/Preview'
+import FishPage, { STARTER_EYES } from './pages/FishPage'
+import { DEFAULT_DESIGN } from './fish'
 import Stash from './pages/Stash'
 import Looks from './pages/Looks'
 
-// The whole site: the top bar, and whichever page the address (#/, #/yarn, #/looks) asks for.
+// The whole site: the top bar, and whichever page the address (#/, #/picture, #/yarn, #/looks) asks for.
 // Everything you make is kept here and handed to the pages.
-const PAGES = [['', 'Preview'], ['yarn', 'My yarn'], ['looks', 'Saved looks']]
+const PAGES = [['', 'Fish'], ['yarn', 'My yarn'], ['looks', 'Saved'], ['picture', 'Picture tool']]
 
 function useRoute() {
   const read = () => window.location.hash.replace(/^#\/?/, '')
@@ -26,6 +28,10 @@ export default function App() {
   const [looks, setLooks] = useStored('looks', [])
   const [current, setCurrent] = useStored('current-pattern', null)
   const [work, setWork] = useStored('work', {}) // per pattern: the yarn picked for each color / part
+  const [design, setDesign] = useStored('fish-design', DEFAULT_DESIGN) // the fish on the Fish page
+  const [savedFish, setSavedFish] = useStored('saved-fish', [])
+  const [eyes, setEyes] = useStored('eyes', STARTER_EYES)
+  const [yarnPhotos, setYarnPhotos] = useState({}) // yarn id -> your photo of it
   const [patterns, setPatterns] = useState([])
   const [loaded, setLoaded] = useState(false)
   const [storageProblem, setStorageProblem] = useState(false)
@@ -46,6 +52,9 @@ export default function App() {
   }, [setYarns])
 
   useEffect(() => {
+    loadYarnPhotos()
+      .then((list) => setYarnPhotos(Object.fromEntries(list.map((p) => [p.id, p.dataUrl]))))
+      .catch(() => setStorageProblem(true))
     loadPatterns()
       .then((ps) => setPatterns(ps.sort((a, b) => a.created - b.created)))
       .catch(() => setStorageProblem(true))
@@ -68,6 +77,14 @@ export default function App() {
     setWork((prev) => { const next = { ...prev }; delete next[id]; return next })
     forgetPattern(id).catch(() => {})
   }
+  function setYarnPhoto(id, dataUrl) {
+    setYarnPhotos((prev) => { const next = { ...prev }; if (dataUrl) next[id] = dataUrl; else delete next[id]; return next })
+    ;(dataUrl ? storeYarnPhoto(id, dataUrl) : forgetYarnPhoto(id)).catch(() => setStorageProblem(true))
+  }
+  function openFish(fish) {
+    setDesign(fish.design)
+    window.location.hash = '#/'
+  }
   function openLook(look) {
     const pattern = patterns.find((p) => p.id === look.patternId)
     if (!pattern) return
@@ -79,7 +96,7 @@ export default function App() {
       setWork((prev) => ({ ...prev, [pattern.id]: { ...prev[pattern.id], mapping: look.mapping, shading: look.shading } }))
     }
     setCurrent(pattern.id)
-    window.location.hash = '#/'
+    window.location.hash = '#/picture'
   }
 
   const page = PAGES.some(([p]) => p === route) ? route : ''
@@ -91,7 +108,7 @@ export default function App() {
           <a href="#/" className="mr-auto flex items-center gap-2 font-display text-2xl font-bold"><span aria-hidden>🧶</span> Yarn Preview</a>
           {PAGES.map(([path, label]) => (
             <a key={path} href={`#/${path}`} className={`text-sm font-medium transition hover:text-accent ${page === path ? 'text-accent' : 'text-muted'}`}>
-              {label}{path === 'looks' && looks.length > 0 && <span className="ml-1 rounded-full bg-accent-soft px-1.5 text-xs text-accent">{looks.length}</span>}
+              {label}{path === 'looks' && looks.length + savedFish.length > 0 && <span className="ml-1 rounded-full bg-accent-soft px-1.5 text-xs text-accent">{looks.length + savedFish.length}</span>}
             </a>
           ))}
         </nav>
@@ -100,10 +117,13 @@ export default function App() {
       <main className="mx-auto w-full max-w-6xl flex-1 px-4 pb-16 pt-6">
         {storageProblem && <p className="mb-4 rounded-2xl bg-accent-soft px-4 py-3 text-sm">This browser isn&apos;t letting the site save pictures (a private window does this). Things will work, but patterns won&apos;t be here next time.</p>}
         {!loaded ? <p className="py-20 text-center text-muted">Loading…</p>
-          : page === 'yarn' ? <Stash yarns={yarns} setYarns={setYarns} />
-            : page === 'looks' ? <Looks looks={looks} setLooks={setLooks} patterns={patterns} yarns={yarns} openLook={openLook} />
-              : <Preview patterns={patterns} savePattern={savePattern} removePattern={removePattern} yarns={yarns}
-                current={current} setCurrent={setCurrent} work={work} setWork={setWork} addLook={(l) => setLooks((prev) => [l, ...prev])} />}
+          : page === 'yarn' ? <Stash yarns={yarns} setYarns={setYarns} yarnPhotos={yarnPhotos} setYarnPhoto={setYarnPhoto} />
+            : page === 'looks' ? <Looks looks={looks} setLooks={setLooks} patterns={patterns} yarns={yarns} openLook={openLook}
+              savedFish={savedFish} setSavedFish={setSavedFish} eyes={eyes} openFish={openFish} />
+              : page === 'picture' ? <Preview patterns={patterns} savePattern={savePattern} removePattern={removePattern} yarns={yarns}
+                current={current} setCurrent={setCurrent} work={work} setWork={setWork} addLook={(l) => setLooks((prev) => [l, ...prev])} />
+                : <FishPage design={design} setDesign={setDesign} yarns={yarns} yarnPhotos={yarnPhotos} eyes={eyes} setEyes={setEyes}
+                  addFish={(f) => setSavedFish((prev) => [f, ...prev])} />}
       </main>
 
       <footer className="border-t border-line py-5 text-center text-xs text-muted">Everything stays in this browser. Nothing is uploaded anywhere.</footer>

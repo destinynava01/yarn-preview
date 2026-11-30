@@ -1,21 +1,50 @@
 import { useEffect, useMemo, useRef } from 'react'
 import { getPixels, labelPixels, paint, partColors } from '../color'
 import { Button, Card, Swatch } from '../components/ui'
+import Fish from '../components/Fish'
+import { DEFAULT_DESIGN } from '../fish'
 
-// Every color combination you saved, side by side, so you can compare and pick
-export default function Looks({ looks, setLooks, patterns, yarns, openLook }) {
+// Everything you saved, side by side, so you can compare and pick: fish first, then picture looks
+export default function Looks({ looks, setLooks, patterns, yarns, openLook, savedFish, setSavedFish, eyes, openFish }) {
   const yarnsById = useMemo(() => Object.fromEntries(yarns.map((yn) => [yn.id, yn])), [yarns])
   const shown = looks.filter((l) => patterns.some((p) => p.id === l.patternId))
 
   return (
     <>
       <header className="fade-up">
-        <h1 className="font-display text-4xl font-bold">Saved looks</h1>
-        <p className="mt-1 text-muted">Your color combinations side by side. Open one to keep changing it.</p>
+        <h1 className="font-display text-4xl font-bold">Saved</h1>
+        <p className="mt-1 text-muted">Your fish side by side. Open one to keep changing it.</p>
       </header>
-      {shown.length === 0 ? (
-        <Card className="mt-6 py-14 text-center text-muted">Nothing saved yet. On the Preview page, pick your yarn and press <b>💾 Save this look</b>.</Card>
-      ) : (
+      {savedFish.length === 0 && shown.length === 0 && (
+        <Card className="mt-6 py-14 text-center text-muted">Nothing saved yet. On the Fish page, pick your yarn and press <b>💾 Save this fish</b>.</Card>
+      )}
+      {savedFish.length > 0 && (
+        <div className="mt-6 grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
+          {savedFish.map((f) => {
+            const design = { ...DEFAULT_DESIGN, ...f.design }
+            const used = [['Top', design.top], ['Mid', design.mid], ['Belly', design.belly]]
+            return (
+              <Card key={f.id} className="flex flex-col">
+                <div className="rounded-xl bg-[radial-gradient(ellipse_at_center,#ffffff,#f1ebe3)]">
+                  <Fish design={design} yarnsById={yarnsById} eyes={eyes} className="block h-auto w-full" />
+                </div>
+                <h2 className="mt-3 font-display text-lg font-bold leading-tight">{f.name}</h2>
+                <ul className="mt-2 space-y-1 text-xs text-muted">
+                  {used.map(([label, id]) => (
+                    <li key={label} className="flex items-center gap-2"><Swatch yarn={yarnsById[id]} className="h-4 w-4" /><span className="w-9">{label}</span>{yarnsById[id]?.name ?? '—'}</li>
+                  ))}
+                </ul>
+                <div className="mt-auto flex gap-2 pt-3">
+                  <Button className="flex-1" onClick={() => openFish(f)}>Open</Button>
+                  <Button variant="quiet" onClick={() => confirm(`Delete "${f.name}"?`) && setSavedFish(savedFish.filter((x) => x.id !== f.id))}>Delete</Button>
+                </div>
+              </Card>
+            )
+          })}
+        </div>
+      )}
+      {shown.length > 0 && <h2 className="mt-10 font-display text-2xl font-bold">From the picture tool</h2>}
+      {shown.length === 0 ? null : (
         <div className="mt-6 grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
           {shown.map((look) => {
             const pattern = patterns.find((p) => p.id === look.patternId)

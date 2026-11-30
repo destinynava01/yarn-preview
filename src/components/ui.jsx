@@ -17,8 +17,17 @@ export function Card({ className = '', ...props }) {
 }
 
 // A little piece of the yarn: solid, multicolor, striped, ombre, with sparkle if it has it
-export function Swatch({ yarn, className = 'h-8 w-8' }) {
+// With `photo` (your own picture of the skein), it's half the site's color, half your photo.
+export function Swatch({ yarn, photo, className = 'h-8 w-8' }) {
   if (!yarn) return <span className={`block rounded-lg border border-dashed border-muted/60 ${className}`} title="Left as it is" />
+  if (photo) {
+    return (
+      <span className={`flex shrink-0 overflow-hidden rounded-lg border border-black/10 ${className}`} title={yarn.name}>
+        <span className="h-full w-1/2" style={{ background: swatchBackground(yarn) }} />
+        <img src={photo} alt="" className="h-full w-1/2 object-cover" />
+      </span>
+    )
+  }
   return <span className={`block shrink-0 rounded-lg border border-black/10 ${className}`} style={{ background: swatchBackground(yarn) }} title={yarn.name} />
 }
 
@@ -43,7 +52,7 @@ export function Modal({ title, onClose, children, wide = false }) {
 }
 
 // Choose a yarn for one color of the pattern. The closest colors are listed first.
-export function YarnPicker({ yarns, target, current, onPick, onClose, allowLeave = true }) {
+export function YarnPicker({ yarns, photos = {}, target, current, onPick, onClose, allowLeave = true }) {
   const [search, setSearch] = useState('')
   const [inStock, setInStock] = useState(false)
   const list = useMemo(() => yarns
@@ -70,7 +79,7 @@ export function YarnPicker({ yarns, target, current, onPick, onClose, allowLeave
         {list.map((yn) => (
           <button key={yn.id} type="button" onClick={() => onPick(yn.id)}
             className={`flex items-center gap-2 rounded-xl border p-2 text-left text-sm hover:border-accent ${current === yn.id ? 'border-accent bg-accent-soft' : 'border-line'} ${yn.qty === 0 ? 'opacity-50' : ''}`}>
-            <Swatch yarn={yn} className="h-9 w-9" />
+            <Swatch yarn={yn} photo={photos[yn.id]} className={photos[yn.id] ? 'h-9 w-14' : 'h-9 w-9'} />
             <span className="leading-tight">{yn.name}{yn.qty === 0 && <span className="block text-xs text-muted">out of it</span>}</span>
           </button>
         ))}

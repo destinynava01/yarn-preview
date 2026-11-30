@@ -1,6 +1,6 @@
 // Where things are kept, all in this browser (nothing goes to a server):
-//   localStorage  small things: your yarn, saved looks, which pattern is open
-//   IndexedDB     the pattern pictures (too big for localStorage)
+//   localStorage  small things: your yarn, eyes, fish designs, saved looks
+//   IndexedDB     pictures (too big for localStorage): pattern pictures and your yarn photos
 import { useEffect, useState } from 'react'
 
 export const uid = () => Math.random().toString(36).slice(2, 10)
@@ -20,26 +20,57 @@ export function useStored(key, initial) {
   return [value, setValue]
 }
 
-// Pattern pictures: { id, name, dataUrl, palette: [hex], created }
+// IndexedDB: two shelves
+//   patterns     { id, name, dataUrl, palette, mode, parts, mask, created }
+//   yarnPhotos   { id: the yarn's id, dataUrl }
 function openDb() {
   return new Promise((resolve, reject) => {
-    const req = indexedDB.open('yarn-preview', 1)
-    req.onupgradeneeded = () => req.result.createObjectStore('patterns', { keyPath: 'id' })
+    const req = indexedDB.open('yarn-preview', 2)
+    req.onupgradeneeded = () => {
+      const db = req.result
+      if (!db.objectStoreNames.contains('patterns')) db.createObjectStore('patterns', { keyPath: 'id' })
+      if (!db.objectStoreNames.contains('yarnPhotos')) db.createObjectStore('yarnPhotos', { keyPath: 'id' })
+    }
     req.onsuccess = () => resolve(req.result)
     req.onerror = () => reject(req.error)
   })
 }
 
-async function run(mode, action) {
+async function run(shelf, mode, action) {
   const db = await openDb()
   return new Promise((resolve, reject) => {
-    const tx = db.transaction('patterns', mode)
-    const req = action(tx.objectStore('patterns'))
+    const tx = db.transaction(shelf, mode)
+    const req = action(tx.objectStore(shelf))
     tx.oncomplete = () => resolve(req.result)
     tx.onerror = () => reject(tx.error)
   })
 }
 
-export const loadPatterns = () => run('readonly', (s) => s.getAll())
-export const storePattern = (p) => run('readwrite', (s) => s.put(p))
-export const forgetPattern = (id) => run('readwrite', (s) => s.delete(id))
+export const loadPatterns = () => run('patterns', 'readonly', (s) => s.getAll())
+export const storePattern = (p) => run('patterns', 'readwrite', (s) => s.put(p))
+export const forgetPattern = (id) => run('patterns', 'readwrite', (s) => s.delete(id))
+
+export const loadYarnPhotos = () => run('yarnPhotos', 'readonly', (s) => s.getAll())
+export const storeYarnPhoto = (id, dataUrl) => run('yarnPhotos', 'readwrite', (s) => s.put({ id, dataUrl }))
+export const forgetYarnPhoto = (id) => run('yarnPhotos', 'readwrite', (s) => s.delete(id))
+
+// A picture file → a small JPEG or PNG data URL. `square` crops the middle square (for eye photos).
+export function shrinkPhoto(file, max = 360, { square = false, type = 'image/jpeg' } = {}) {
+  return new Promise((resolve, reject) => {
+    const url = URL.createObjectURL(file)
+    const img = new Image()
+    img.onload = () => {
+      let sx = 0, sy = 0, sw = img.width, sh = img.height
+      if (square) { const s = Math.min(sw, sh); sx = (sw - s) / 2; sy = (sh - s) / 2; sw = sh = s }
+      const scale = Math.min(1, max / Math.max(sw, sh))
+      const c = document.createElement('canvas')
+      c.width = Math.round(sw * scale)
+      c.height = Math.round(sh * scale)
+      c.getContext('2d').drawImage(img, sx, sy, sw, sh, 0, 0, c.width, c.height)
+      URL.revokeObjectURL(url)
+      resolve(c.toDataURL(type, 0.85))
+    }
+    img.onerror = () => { URL.revokeObjectURL(url); reject(new Error('That file isn\'t a picture I can open.')) }
+    img.src = url
+  })
+}
