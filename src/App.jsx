@@ -2,14 +2,18 @@ import { useEffect, useState } from 'react'
 import { forgetPattern, forgetYarnPhoto, loadPatterns, loadYarnPhotos, storePattern, storeYarnPhoto, useStored } from './store'
 import { STARTER_YARNS } from './yarns'
 import Preview from './pages/Preview'
-import FishPage, { STARTER_EYES } from './pages/FishPage'
-import { DEFAULT_DESIGN } from './fish'
+import PatternBook from './pages/PatternBook'
+import { STARTER_EYES } from './patterns'
 import Stash from './pages/Stash'
 import Looks from './pages/Looks'
 
 // The whole site: the top bar, and whichever page the address (#/, #/picture, #/yarn, #/looks) asks for.
 // Everything you make is kept here and handed to the pages.
-const PAGES = [['', 'Fish'], ['yarn', 'My yarn'], ['looks', 'Saved'], ['picture', 'Picture tool']]
+const PAGES = [['', 'Pattern book'], ['yarn', 'My yarn'], ['looks', 'Saved'], ['picture', 'Picture tool']]
+
+// Things saved by the earlier version of the site, so they carry over
+const carryOver = (key, fallback) => { try { return JSON.parse(localStorage.getItem(key)) ?? fallback } catch { return fallback } }
+const OLD_EYES = ['googly', 'black', 'pink', 'gold', 'green'] // the old starting eyes (replaced by your real ones)
 
 function useRoute() {
   const read = () => window.location.hash.replace(/^#\/?/, '')
@@ -28,9 +32,10 @@ export default function App() {
   const [looks, setLooks] = useStored('looks', [])
   const [current, setCurrent] = useStored('current-pattern', null)
   const [work, setWork] = useStored('work', {}) // per pattern: the yarn picked for each color / part
-  const [design, setDesign] = useStored('fish-design', DEFAULT_DESIGN) // the fish on the Fish page
-  const [savedFish, setSavedFish] = useStored('saved-fish', [])
-  const [eyes, setEyes] = useStored('eyes', STARTER_EYES)
+  const [book, setBook] = useStored('book-pattern', 'fish') // which pattern is open in the pattern book
+  const [designs, setDesigns] = useStored('designs', () => ({ fish: carryOver('fish-design', {}) })) // your choices per pattern
+  const [savedDesigns, setSavedDesigns] = useStored('saved-designs', () => carryOver('saved-fish', []).map((f) => ({ ...f, pattern: 'fish' })))
+  const [eyes, setEyes] = useStored('my-eyes', () => [...STARTER_EYES, ...carryOver('eyes', []).filter((e) => !OLD_EYES.includes(e.id))])
   const [yarnPhotos, setYarnPhotos] = useState({}) // yarn id -> your photo of it
   const [patterns, setPatterns] = useState([])
   const [loaded, setLoaded] = useState(false)
@@ -81,8 +86,9 @@ export default function App() {
     setYarnPhotos((prev) => { const next = { ...prev }; if (dataUrl) next[id] = dataUrl; else delete next[id]; return next })
     ;(dataUrl ? storeYarnPhoto(id, dataUrl) : forgetYarnPhoto(id)).catch(() => setStorageProblem(true))
   }
-  function openFish(fish) {
-    setDesign(fish.design)
+  function openDesign(saved) {
+    setDesigns((prev) => ({ ...prev, [saved.pattern]: saved.design }))
+    setBook(saved.pattern)
     window.location.hash = '#/'
   }
   function openLook(look) {
@@ -108,7 +114,7 @@ export default function App() {
           <a href="#/" className="mr-auto flex items-center gap-2 font-display text-2xl font-bold"><span aria-hidden>🧶</span> Yarn Preview</a>
           {PAGES.map(([path, label]) => (
             <a key={path} href={`#/${path}`} className={`text-sm font-medium transition hover:text-accent ${page === path ? 'text-accent' : 'text-muted'}`}>
-              {label}{path === 'looks' && looks.length + savedFish.length > 0 && <span className="ml-1 rounded-full bg-accent-soft px-1.5 text-xs text-accent">{looks.length + savedFish.length}</span>}
+              {label}{path === 'looks' && looks.length + savedDesigns.length > 0 && <span className="ml-1 rounded-full bg-accent-soft px-1.5 text-xs text-accent">{looks.length + savedDesigns.length}</span>}
             </a>
           ))}
         </nav>
@@ -119,11 +125,11 @@ export default function App() {
         {!loaded ? <p className="py-20 text-center text-muted">Loading…</p>
           : page === 'yarn' ? <Stash yarns={yarns} setYarns={setYarns} yarnPhotos={yarnPhotos} setYarnPhoto={setYarnPhoto} />
             : page === 'looks' ? <Looks looks={looks} setLooks={setLooks} patterns={patterns} yarns={yarns} openLook={openLook}
-              savedFish={savedFish} setSavedFish={setSavedFish} eyes={eyes} openFish={openFish} />
+              savedDesigns={savedDesigns} setSavedDesigns={setSavedDesigns} eyes={eyes} openDesign={openDesign} />
               : page === 'picture' ? <Preview patterns={patterns} savePattern={savePattern} removePattern={removePattern} yarns={yarns}
                 current={current} setCurrent={setCurrent} work={work} setWork={setWork} addLook={(l) => setLooks((prev) => [l, ...prev])} />
-                : <FishPage design={design} setDesign={setDesign} yarns={yarns} yarnPhotos={yarnPhotos} eyes={eyes} setEyes={setEyes}
-                  addFish={(f) => setSavedFish((prev) => [f, ...prev])} />}
+                : <PatternBook current={book} setCurrent={setBook} designs={designs} setDesigns={setDesigns} yarns={yarns} yarnPhotos={yarnPhotos}
+                  eyes={eyes} setEyes={setEyes} addDesign={(f) => setSavedDesigns((prev) => [f, ...prev])} />}
       </main>
 
       <footer className="border-t border-line py-5 text-center text-xs text-muted">Everything stays in this browser. Nothing is uploaded anywhere.</footer>
