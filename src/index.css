@@ -1,0 +1,30 @@
+/* The site's colors and fonts. Each --color-x becomes Tailwind classes (bg-x, text-x, border-x). */
+@import "tailwindcss";
+
+@theme {
+  --color-page: #faf6f1;
+  --color-card: #ffffff;
+  --color-ink: #2b2230;
+  --color-muted: #7a6f78;
+  --color-line: #ebe2d9;
+  --color-accent: #a23e6f;      /* berry */
+  --color-accent-soft: #f7e3ec;
+  --font-display: "Fraunces", Georgia, serif;
+  --font-body: "Inter", system-ui, sans-serif;
+}
+
+body {
+  font-family: var(--font-body);
+  background: var(--color-page);
+  color: var(--color-ink);
+}
+
+@keyframes fade-up {
+  from { opacity: 0; transform: translateY(10px); }
+  to { opacity: 1; transform: none; }
+}
+.fade-up { animation: fade-up 0.5s ease-out both; }
+
+@media (prefers-reduced-motion: reduce) {
+  .fade-up { animation: none; }
+}
