@@ -36,7 +36,7 @@ Everything is kept in your browser (nothing is uploaded).
 | `src/pages/FishPage.jsx` | the Fish page and the eye editor |
 | `src/color.js` | finding colors, the magic wand and brush, painting with yarn |
 | `src/store.js` | saving (localStorage for small things, IndexedDB for pictures) |
-| `src/pages/Preview.jsx` | the main page |
+| `src/pages/Preview.jsx` | the Picture tool |
 | `src/pages/Stash.jsx` | My yarn |
-| `src/pages/Looks.jsx` | Saved looks |
+| `src/pages/Looks.jsx` | Saved |
 | `src/components/ui.jsx` | buttons, cards, swatches, the yarn picker |
