@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
 import { forgetLookParts, forgetPattern, forgetYarnPhoto, loadLookParts, loadPatterns, pieceOf, loadYarnPhotos, storePattern, storeYarnPhoto, useStored } from './store'
 import { STARTER_YARNS, YARN_LIST_VERSION } from './yarns'
-import { STARTER_EYES } from './eyes'
+import { EYES_LINK, STARTER_EYES } from './eyes'
+import { MATERIAL_LIST_VERSION, STARTER_MATERIALS } from './materials'
 import { skeinColors } from './color'
 import Preview from './pages/Preview'
 import Stash from './pages/Stash'
@@ -35,6 +36,7 @@ export default function App() {
   const [work, setWork] = useStored('work', {}) // per pattern: the yarn picked for each color / part
   const [eyes, setEyes] = useStored('my-eyes', STARTER_EYES) // your safety eyes
   const [materials, setMaterials] = useStored('materials', []) // beads, pearls, marbles, hair clips, …
+  const [materialListVersion, setMaterialListVersion] = useStored('material-list-version', 0) // which listed materials you've been given
   const [makes, setMakes] = useStored('makes', []) // things you've made
   const [library, setLibrary] = useStored('pattern-library', []) // your PDF and video patterns
   const [yarnPhotos, setYarnPhotos] = useState({}) // yarn id -> your photo of it
@@ -63,6 +65,36 @@ export default function App() {
     })
     setYarnListVersion(YARN_LIST_VERSION)
   }, [setYarns]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Your eyes from the starting list all come from one Amazon set: the ones without a link get it
+  useEffect(() => {
+    setEyes((prev) => {
+      const missing = (e) => !e.link && STARTER_EYES.some((s) => s.id === e.id)
+      return prev.some(missing) ? prev.map((e) => (missing(e) ? { ...e, store: e.store || 'Amazon', link: EYES_LINK } : e)) : prev
+    })
+  }, [setEyes])
+
+  // Materials added to the starting list since your last visit go in your drawer (unless you already have one
+  // by that name from that store)
+  useEffect(() => {
+    setMaterials((prev) => {
+      const have = (s) => prev.some((m) => m.id === s.id || (m.name.trim().toLowerCase() === s.name.toLowerCase() && (m.store ?? '').trim().toLowerCase() === s.store.toLowerCase()))
+      const added = STARTER_MATERIALS.filter((s) => s.since > materialListVersion && !have(s)).map(({ since, was, ...m }) => m) // eslint-disable-line no-unused-vars
+      // corrections: a listed material still holding a value it used to have gets the right one
+      let fixed = false
+      const next = [...prev, ...added].map((m) => {
+        const s = STARTER_MATERIALS.find((x) => x.id === m.id && x.was)
+        if (!s) return m
+        const same = (a, b) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null)
+        const changes = Object.fromEntries(Object.entries(s.was).filter(([k, old]) => same(m[k], old) && !same(m[k], s[k])).map(([k]) => [k, s[k]]))
+        if (!Object.keys(changes).length) return m
+        fixed = true
+        return { ...m, ...changes }
+      })
+      return added.length || fixed ? next : prev
+    })
+    setMaterialListVersion(MATERIAL_LIST_VERSION)
+  }, [setMaterials]) // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     loadYarnPhotos()

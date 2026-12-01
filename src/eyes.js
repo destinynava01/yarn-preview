@@ -113,22 +113,23 @@ export function findEyes(image) {
   return kept.filter((e) => e.r >= kept[0].r * 0.6)
 }
 
-// Your safety eyes (from your photo of them). finish: 'glossy', 'clear' (see-through) or 'metallic'.
-// few: true for the ones you only have a few of.
+// Your safety eyes (from your photo of them), all from one Amazon set. finish: 'glossy', 'clear' (see-through) or
+// 'metallic'. few: true for the ones you only have a few of.
+export const EYES_LINK = 'https://www.amazon.com/dp/B0CZL3X4NK'
 export const STARTER_EYES = [
-  { id: 'white', name: 'White', kind: 'bead', color: '#f1f0ec', finish: 'glossy' },
-  { id: 'light-pink', name: 'Light pink', kind: 'bead', color: '#f8b4cf', finish: 'glossy' },
-  { id: 'pink', name: 'Pink', kind: 'bead', color: '#ee8bd0', finish: 'glossy' },
-  { id: 'red', name: 'Red', kind: 'bead', color: '#b5121e', finish: 'clear' },
-  { id: 'brown', name: 'Brown', kind: 'bead', color: '#4b2513', finish: 'glossy' },
-  { id: 'orange', name: 'Orange', kind: 'bead', color: '#f07c14', finish: 'clear' },
-  { id: 'yellow', name: 'Yellow', kind: 'bead', color: '#f2c335', finish: 'clear' },
-  { id: 'gold', name: 'Gold', kind: 'bead', color: '#b8963f', finish: 'metallic' },
-  { id: 'green', name: 'Green', kind: 'bead', color: '#1aa22c', finish: 'clear' },
-  { id: 'light-blue', name: 'Light blue', kind: 'bead', color: '#84c6ec', finish: 'clear' },
-  { id: 'purple', name: 'Purple', kind: 'bead', color: '#7a35d6', finish: 'glossy' },
-  { id: 'sage', name: 'Sage green', kind: 'bead', color: '#5e9a58', finish: 'glossy', few: true },
-  { id: 'blue', name: 'Blue', kind: 'bead', color: '#1646b2', finish: 'glossy', few: true },
+  { id: 'white', name: 'White', kind: 'bead', color: '#f1f0ec', finish: 'glossy', store: 'Amazon', link: EYES_LINK },
+  { id: 'light-pink', name: 'Light pink', kind: 'bead', color: '#f8b4cf', finish: 'glossy', store: 'Amazon', link: EYES_LINK },
+  { id: 'pink', name: 'Pink', kind: 'bead', color: '#ee8bd0', finish: 'glossy', store: 'Amazon', link: EYES_LINK },
+  { id: 'red', name: 'Red', kind: 'bead', color: '#b5121e', finish: 'clear', store: 'Amazon', link: EYES_LINK },
+  { id: 'brown', name: 'Brown', kind: 'bead', color: '#4b2513', finish: 'glossy', store: 'Amazon', link: EYES_LINK },
+  { id: 'orange', name: 'Orange', kind: 'bead', color: '#f07c14', finish: 'clear', store: 'Amazon', link: EYES_LINK },
+  { id: 'yellow', name: 'Yellow', kind: 'bead', color: '#f2c335', finish: 'clear', store: 'Amazon', link: EYES_LINK },
+  { id: 'gold', name: 'Gold', kind: 'bead', color: '#b8963f', finish: 'metallic', store: 'Amazon', link: EYES_LINK },
+  { id: 'green', name: 'Green', kind: 'bead', color: '#1aa22c', finish: 'clear', store: 'Amazon', link: EYES_LINK },
+  { id: 'light-blue', name: 'Light blue', kind: 'bead', color: '#84c6ec', finish: 'clear', store: 'Amazon', link: EYES_LINK },
+  { id: 'purple', name: 'Purple', kind: 'bead', color: '#7a35d6', finish: 'glossy', store: 'Amazon', link: EYES_LINK },
+  { id: 'sage', name: 'Sage green', kind: 'bead', color: '#5e9a58', finish: 'glossy', few: true, store: 'Amazon', link: EYES_LINK },
+  { id: 'blue', name: 'Blue', kind: 'bead', color: '#1646b2', finish: 'glossy', few: true, store: 'Amazon', link: EYES_LINK },
 ]
 
 const rgb = (hex) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16))
