@@ -1,4 +1,6 @@
 // Your yarn, as the site first loads it. After the first visit, the site keeps your edits in the browser.
+// Yarns added to this list later get a `since` number above 1: the site adds those to your shelf once (when
+// YARN_LIST_VERSION goes up), keeping your counts, and doesn't bring them back if you delete them.
 //
 // Colors were measured from the store's photo of each skein (hobbylobby.com). Four yarns weren't on the
 // store's site, so their colors are still guesses from the name (the ones made with g(...) below).
@@ -10,13 +12,16 @@
 //            | 'stonewash' (one color, softly mottled lighter and darker)
 //   sparkle  true for the sparkle (metallic) yarns
 //   link     the yarn's page at the store
-//   guessed  true while the colors are estimates; editing a yarn's colors clears it
+//   guessed  true while the colors are estimates; editing a yarn's colors clears it (so does adding your
+//            photo of the skein: its colors are taken from the photo)
 const BRAND = 'I Love This Yarn'
+export const YARN_LIST_VERSION = 3
 
-const make = (guessed) => (name, colors, style = 'solid', sparkle = false, link = null) => ({
-  id: name.toLowerCase().replace(/[^a-z0-9]+/g, '-'),
+const make = (guessed, brand = BRAND, since = 1) => (name, colors, style = 'solid', sparkle = false, link = null) => ({
+  id: (brand === BRAND ? name : `${brand} ${name}`).toLowerCase().replace(/[^a-z0-9]+/g, '-'),
   name,
-  brand: BRAND,
+  brand,
+  ...(since > 1 ? { since } : {}),
   colors: Array.isArray(colors) ? colors : [colors],
   style,
   sparkle,
@@ -26,6 +31,10 @@ const make = (guessed) => (name, colors, style = 'solid', sparkle = false, link 
 })
 const y = make(false) // measured from the store photo
 const g = make(true) // guessed from the name
+const bigTwist = make(true, 'Big Twist', 2) // Big Twist Value Ombre (michaels.com): guessed until you add your photo
+const OMBRE = 'https://www.michaels.com/product/big-twist-value-ombre-yarn-10806994'
+const cloudCakes = make(true, 'Caron', 3) // Caron Cloud Cakes (michaels.com): guessed until you add your photo
+const CLOUD_CAKES = 'https://www.michaels.com/product/caron-cloud-cakes-perfect-phasing-yarn-10749892'
 
 export const STARTER_YARNS = [
   y('Aqua sparkle', '#96c7c5', 'solid', true, 'https://www.hobbylobby.com/yarn-needle-art/yarn-tools/yarn/762-aqua-sparkle---metallic-i-love-this-yarn/p/80844458'),
@@ -89,4 +98,20 @@ export const STARTER_YARNS = [
   y('White', '#e5e3e7', 'solid', false, 'https://www.hobbylobby.com/yarn-needle-art/yarn-tools/yarn/10-white---i-love-this-yarn/p/35682'),
   y('White sparkle', '#d8dee7', 'solid', true, 'https://www.hobbylobby.com/yarn-needle-art/yarn-tools/yarn/white-sparkle-i-love-this-cotton-sparkle-yarn/p/37190'),
   y('Yellow', '#fdce21', 'solid', false, 'https://www.hobbylobby.com/yarn-needle-art/yarn-tools/yarn/330-yellow---i-love-this-yarn/p/35911'),
+
+  // Big Twist Value Ombre: each fades from light to dark
+  bigTwist('Aqua ombre', ['#d6f1ef', '#8fd6d2', '#3fa9a8'], 'ombre', false, OMBRE),
+  bigTwist('Blue ombre', ['#d4e4f5', '#7fa8d9', '#2f5c9e'], 'ombre', false, OMBRE),
+  bigTwist('Grey ombre', ['#e6e6e4', '#a9a9a7', '#5f6062'], 'ombre', false, OMBRE),
+  bigTwist('Pink ombre', ['#fbe0ea', '#f3a3c0', '#d9547f'], 'ombre', false, OMBRE),
+  bigTwist('Purple ombre', ['#e3d3ee', '#b38bd1', '#6d3f99'], 'ombre', false, OMBRE),
+  bigTwist('Sunrise ombre', ['#f7e27a', '#f6a54a', '#e85d4a'], 'ombre', false, OMBRE),
+
+  // Caron Cloud Cakes, "perfect phasing": each slowly shades from light to dark through one color
+  cloudCakes('Coral', ['#fdd6c8', '#f7907a', '#e05a4b'], 'ombre', false, CLOUD_CAKES),
+  cloudCakes('Fir', ['#d2e4d2', '#6f9e78', '#2f5a3c'], 'ombre', false, CLOUD_CAKES),
+  cloudCakes('Golden', ['#fbecb3', '#f2c64b', '#c48a1c'], 'ombre', false, CLOUD_CAKES),
+  cloudCakes('Lagoon', ['#cfeef0', '#5cc2c9', '#1d7f93'], 'ombre', false, CLOUD_CAKES),
+  cloudCakes('Orchid', ['#ecd3ec', '#c98bc9', '#8e4a96'], 'ombre', false, CLOUD_CAKES),
+  cloudCakes('Rhubarb', ['#f4c6c9', '#d9606e', '#9b2236'], 'ombre', false, CLOUD_CAKES),
 ]

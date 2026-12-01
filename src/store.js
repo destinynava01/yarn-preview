@@ -67,6 +67,24 @@ export const forgetLookParts = (id) => run('lookParts', 'readwrite', (s) => s.de
 export const loadAllLookParts = () => run('lookParts', 'readonly', (s) => s.getAll())
 
 // Swap a whole shelf for a backup's (loading a backup)
+// Add the items a shelf doesn't have yet (by id); items already there are left exactly as they are.
+// Returns how many were added.
+export async function addToShelf(shelf, items) {
+  const db = await openDb()
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(shelf, 'readwrite')
+    const store = tx.objectStore(shelf)
+    let added = 0
+    const req = store.getAllKeys()
+    req.onsuccess = () => {
+      const have = new Set(req.result)
+      for (const item of items) if (item && item.id && !have.has(item.id)) { store.put(item); have.add(item.id); added++ }
+    }
+    tx.oncomplete = () => resolve(added)
+    tx.onerror = () => reject(tx.error)
+  })
+}
+
 export async function replaceShelf(shelf, items) {
   const db = await openDb()
   return new Promise((resolve, reject) => {

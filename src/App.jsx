@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { forgetLookParts, forgetPattern, forgetYarnPhoto, loadLookParts, loadPatterns, pieceOf, loadYarnPhotos, storePattern, storeYarnPhoto, useStored } from './store'
-import { STARTER_YARNS } from './yarns'
+import { STARTER_YARNS, YARN_LIST_VERSION } from './yarns'
 import { STARTER_EYES } from './eyes'
 import { skeinColors } from './color'
 import Preview from './pages/Preview'
@@ -26,6 +26,7 @@ function useRoute() {
 export default function App() {
   const route = useRoute()
   const [yarns, setYarns] = useStored('yarns', STARTER_YARNS)
+  const [yarnListVersion, setYarnListVersion] = useStored('yarn-list-version', 1) // which yarns from the list you've been given
   const [looks, setLooks] = useStored('looks', [])
   const [current, setCurrent] = useStored('current-pattern', null)
   const [work, setWork] = useStored('work', {}) // per pattern: the yarn picked for each color / part
@@ -37,20 +38,25 @@ export default function App() {
 
   // Yarns still on a guessed color pick up the measured one from the starting list, and yarns you haven't
   // changed pick up fixes to it (like a new style). Keeps your counts; yarns you've edited are left alone.
+  // Yarns added to the list since your last visit go on your shelf (unless you already have one by that name).
   useEffect(() => {
     setYarns((prev) => {
       let changed = false
-      const next = prev.map((yn) => {
+      const have = (s) => prev.some((yn) => yn.id === s.id || (yn.name.trim().toLowerCase() === s.name.toLowerCase() && (yn.brand ?? 'I Love This Yarn') === s.brand))
+      const added = STARTER_YARNS.filter((s) => (s.since ?? 1) > yarnListVersion && !have(s))
+      if (added.length) changed = true
+      const next = [...prev, ...added].map((yn) => {
         const measured = STARTER_YARNS.find((s) => s.id === yn.id && !s.guessed)
         if (!measured) return yn
         const same = !yn.guessed && JSON.stringify(yn.colors) === JSON.stringify(measured.colors)
-        if (!(yn.guessed || same) || (same && yn.style === measured.style && yn.link === measured.link)) return yn
+        if (!(yn.guessed || same) || (same && yn.style === measured.style && (measured.link == null || yn.link === measured.link))) return yn
         changed = true
-        return { ...measured, qty: yn.qty }
+        return { ...measured, qty: yn.qty, link: measured.link ?? yn.link } // a link you added stays
       })
       return changed ? next : prev
     })
-  }, [setYarns])
+    setYarnListVersion(YARN_LIST_VERSION)
+  }, [setYarns]) // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     loadYarnPhotos()
@@ -87,7 +93,10 @@ export default function App() {
     // a yarn still on a color guessed from its name takes its color from your photo (measured ones are left alone)
     const yarn = yarns.find((yn) => yn.id === id)
     if (dataUrl && yarn?.guessed) {
-      skeinColors(dataUrl, yarn.colors.length).then((colors) => {
+      skeinColors(dataUrl, yarn.colors.length).then((found) => {
+        // an ombre fades light to dark; the others keep the most-used color first
+        const lum = (h) => [1, 3, 5].reduce((t, i, k) => t + parseInt(h.slice(i, i + 2), 16) * [0.3, 0.59, 0.11][k], 0)
+        const colors = yarn.style === 'ombre' ? [...found].sort((a, b) => lum(b) - lum(a)) : found
         if (colors.length) setYarns((prev) => prev.map((yn) => (yn.id === id && yn.guessed ? { ...yn, colors, guessed: false, fromPhoto: true } : yn)))
       }).catch(() => {})
     }
@@ -161,9 +170,12 @@ function Backup() {
   }
   async function load(file) {
     if (!file) return
-    if (!window.confirm('Load this backup? It replaces everything in this browser (your yarn, looks and photos) with what is in the file.')) return
+    if (!window.confirm("Load this backup? Anything in it that isn't here yet (patterns, color options, yarn, photos) is added. Everything already here stays as it is.")) return
     try {
-      await loadBackup(file)
+      const n = await loadBackup(file)
+      const parts = [[n.patterns, 'picture'], [n.looks, 'saved look'], [n.yarns, 'yarn'], [n.photos, 'yarn photo']]
+        .filter(([k]) => k).map(([k, what]) => `${k} ${what}${k === 1 ? '' : 's'}`)
+      window.alert(parts.length ? `Added ${parts.join(', ')}. Everything that was already here is still here.` : 'Nothing new in that backup: you already have everything in it.')
       window.location.reload()
     } catch (e) {
       setNote(e.message || 'Could not load that backup.')

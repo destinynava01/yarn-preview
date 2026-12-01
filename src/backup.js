@@ -1,7 +1,7 @@
 // A backup of everything the site keeps in this browser, as one file: your yarn (counts, colors, names), saved looks,
 // eyes, what you were working on, and every picture (pattern pictures, your yarn photos, saved pieces).
 // Save it on one computer and load it on another (or on the live site) to bring your shelf along.
-import { loadAllLookParts, loadPatterns, loadYarnPhotos, replaceShelf } from './store'
+import { addToShelf, loadAllLookParts, loadPatterns, loadYarnPhotos } from './store'
 
 const APP = 'yarn-preview'
 
@@ -53,7 +53,10 @@ export async function saveBackup() {
   return { yarns: local.yarns?.length ?? 0, looks: local.looks?.length ?? 0, photos: yarnPhotos.length, patterns: patterns.length }
 }
 
-// Replace everything in this browser with a backup file's contents
+// Bring a backup file's contents into this browser, keeping everything already here. Only what's missing is
+// added: patterns, saved color options, yarns, photos, eyes. A yarn you already have keeps your version, except
+// that it picks up the backup's count if you haven't counted it here, and its real colors if here they're
+// still only guessed. Loading the same file twice changes nothing.
 export async function loadBackup(file) {
   let backup
   try {
@@ -62,13 +65,44 @@ export async function loadBackup(file) {
     throw new Error("That file isn't a Yarn Preview backup.")
   }
   if (backup?.app !== APP || typeof backup.local !== 'object') throw new Error("That file isn't a Yarn Preview backup.")
-  for (const key of KEYS) {
-    if (key in backup.local) localStorage.setItem(key, JSON.stringify(backup.local[key]))
-    else localStorage.removeItem(key)
+  const read = (key, fallback) => { try { return JSON.parse(localStorage.getItem(key)) ?? fallback } catch { return fallback } }
+  const write = (key, value) => localStorage.setItem(key, JSON.stringify(value))
+  const theirs = backup.local
+  const added = { yarns: 0, looks: 0, patterns: 0, photos: 0 }
+
+  // yarn: add new ones; fill in counts and real colors on ones you have
+  if (Array.isArray(theirs.yarns)) {
+    const mine = read('yarns', null)
+    if (!mine) write('yarns', theirs.yarns)
+    else {
+      const same = (a, b) => a.id === b.id || (a.name?.trim().toLowerCase() === b.name?.trim().toLowerCase() && (a.brand ?? '') === (b.brand ?? ''))
+      const merged = mine.map((yn) => {
+        const other = theirs.yarns.find((t) => same(yn, t))
+        if (!other) return yn
+        let next = yn
+        if (yn.qty == null && other.qty != null) next = { ...next, qty: other.qty }
+        if (yn.guessed && !other.guessed) next = { ...next, colors: other.colors, style: other.style, guessed: false }
+        return next
+      })
+      for (const t of theirs.yarns) if (!mine.some((yn) => same(yn, t))) { merged.push(t); added.yarns++ }
+      write('yarns', merged)
+    }
   }
+  // saved looks and eyes: add the ones that aren't here
+  for (const [key, count] of [['looks', 'looks'], ['my-eyes', null]]) {
+    if (!Array.isArray(theirs[key])) continue
+    const mine = read(key, [])
+    const extra = theirs[key].filter((t) => !mine.some((m) => m.id === t.id))
+    if (count) added[count] += extra.length
+    write(key, [...mine, ...extra])
+  }
+  // yarn picked per picture: only for pictures that don't have choices here yet
+  if (theirs.work && typeof theirs.work === 'object') write('work', { ...theirs.work, ...read('work', {}) })
+
   const pics = backup.pictures ?? {}
-  for (const shelf of ['patterns', 'yarnPhotos', 'lookParts']) {
-    await replaceShelf(shelf, (Array.isArray(pics[shelf]) ? pics[shelf] : []).map(withBytes))
-  }
-  return { yarns: backup.local.yarns?.length ?? 0, saved: backup.saved, patterns: pics.patterns?.length ?? 0, photos: pics.yarnPhotos?.length ?? 0 }
+  const list = (shelf) => (Array.isArray(pics[shelf]) ? pics[shelf] : []).map(withBytes)
+  added.patterns = await addToShelf('patterns', list('patterns'))
+  added.photos = await addToShelf('yarnPhotos', list('yarnPhotos'))
+  await addToShelf('lookParts', list('lookParts'))
+  return { ...added, saved: backup.saved }
 }

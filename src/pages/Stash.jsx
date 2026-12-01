@@ -207,7 +207,13 @@ function YarnEditor({ yarn, isNew, onSave, onRemove, onClose, photo, onPhoto }) 
             label={draft.style === 'solid' ? 'the color' : `color ${pickingFor + 1} (click a color above to switch)`} />
         </fieldset>
 
-        {draft.link && <a href={draft.link} target="_blank" rel="noreferrer" className="block text-sm text-accent underline">See this yarn at the store ↗</a>}
+        <label className="block text-sm font-medium">Store link <span className="font-normal text-muted">(the yarn's page, so you can find it again)</span>
+          <span className="mt-1 flex gap-2">
+            <input type="url" value={draft.link ?? ''} onChange={(e) => set({ link: e.target.value.trim() || null })} placeholder="https://www.hobbylobby.com/…"
+              className="min-w-0 flex-1 rounded-xl border border-line bg-page px-3 py-2 font-normal outline-none focus:border-accent" />
+            {/^https?:\/\//.test(draft.link ?? '') && <a href={draft.link} target="_blank" rel="noreferrer" className="self-center whitespace-nowrap text-sm font-normal text-accent underline">Open ↗</a>}
+          </span>
+        </label>
         <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={draft.sparkle} onChange={(e) => set({ sparkle: e.target.checked })} /> ✨ Sparkle</label>
         <label className="flex items-center gap-2 text-sm">How many skeins
           <input type="number" min="0" value={draft.qty ?? ''} onChange={(e) => set({ qty: e.target.value === '' ? null : Math.max(0, Number(e.target.value)) })}
