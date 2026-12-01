@@ -64,6 +64,20 @@ export const pieceOf = (look) => look.pieceId ?? (look.ownParts ? look.id : null
 export const loadLookParts = (id) => run('lookParts', 'readonly', (s) => s.get(id))
 export const storeLookParts = (p) => run('lookParts', 'readwrite', (s) => s.put(p))
 export const forgetLookParts = (id) => run('lookParts', 'readwrite', (s) => s.delete(id))
+export const loadAllLookParts = () => run('lookParts', 'readonly', (s) => s.getAll())
+
+// Swap a whole shelf for a backup's (loading a backup)
+export async function replaceShelf(shelf, items) {
+  const db = await openDb()
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(shelf, 'readwrite')
+    const store = tx.objectStore(shelf)
+    store.clear()
+    for (const item of items) if (item && item.id) store.put(item)
+    tx.oncomplete = () => resolve()
+    tx.onerror = () => reject(tx.error)
+  })
+}
 
 // A picture file → a small JPEG or PNG data URL. `square` crops the middle square (for eye photos).
 export function shrinkPhoto(file, max = 360, { square = false, type = 'image/jpeg' } = {}) {

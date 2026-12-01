@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { forgetLookParts, forgetPattern, forgetYarnPhoto, loadLookParts, loadPatterns, pieceOf, loadYarnPhotos, storePattern, storeYarnPhoto, useStored } from './store'
 import { STARTER_YARNS } from './yarns'
 import { STARTER_EYES } from './eyes'
@@ -6,6 +6,7 @@ import { skeinColors } from './color'
 import Preview from './pages/Preview'
 import Stash from './pages/Stash'
 import Looks from './pages/Looks'
+import { loadBackup, saveBackup } from './backup'
 
 // The whole site: the top bar, and whichever page the address (#/ for your yarn, #/picture, #/looks) asks for.
 // Everything you make is kept here and handed to the pages.
@@ -138,7 +139,43 @@ export default function App() {
               : <Stash yarns={yarns} setYarns={setYarns} yarnPhotos={yarnPhotos} setYarnPhoto={setYarnPhoto} />}
       </main>
 
-      <footer className="border-t-2 border-dashed border-accent/20 py-5 text-center font-hand text-lg text-muted">Everything stays in this browser. Nothing is uploaded anywhere. 🧵</footer>
+      <footer className="border-t-2 border-dashed border-accent/20 py-5 text-center text-muted">
+        <p className="font-hand text-lg">Everything stays in this browser. Nothing is uploaded anywhere. 🧵</p>
+        <Backup />
+      </footer>
     </div>
   )
 }
+
+// Bring your shelf to another browser: save everything to a file here, load it there
+function Backup() {
+  const input = useRef(null)
+  const [note, setNote] = useState('')
+  async function save() {
+    try {
+      const n = await saveBackup()
+      setNote(`Saved: ${n.yarns} yarns, ${n.looks} looks, ${n.photos} yarn photos, ${n.patterns} pictures.`)
+    } catch (e) {
+      setNote(e.message || 'Could not save the backup.')
+    }
+  }
+  async function load(file) {
+    if (!file) return
+    if (!window.confirm('Load this backup? It replaces everything in this browser (your yarn, looks and photos) with what is in the file.')) return
+    try {
+      await loadBackup(file)
+      window.location.reload()
+    } catch (e) {
+      setNote(e.message || 'Could not load that backup.')
+    }
+  }
+  return (
+    <div className="mt-2 flex flex-wrap items-center justify-center gap-2 text-sm">
+      <button type="button" onClick={save} className="rounded-full border border-line bg-card px-3 py-1 hover:border-accent hover:text-accent">💾 Save a backup</button>
+      <button type="button" onClick={() => input.current.click()} className="rounded-full border border-line bg-card px-3 py-1 hover:border-accent hover:text-accent">📂 Load a backup</button>
+      <input ref={input} type="file" accept="application/json,.json" className="hidden" onChange={(e) => { load(e.target.files[0]); e.target.value = '' }} />
+      {note && <span className="w-full text-xs">{note}</span>}
+    </div>
+  )
+}
+
