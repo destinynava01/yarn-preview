@@ -138,6 +138,12 @@ const shade = (hex, f) => `rgb(${rgb(hex).map((v) => Math.round(f < 0 ? v * (1 +
 
 // Draw one safety eye, centered at (x, y) with radius r, onto a canvas
 const photos = new Map() // your eye photos, loaded once
+// An eye photo, loaded (into the same cache drawBead uses)
+export function loadEyePhoto(src) {
+  let img = photos.get(src)
+  if (!img) { img = new Image(); img.src = src; photos.set(src, img) }
+  return img.complete && img.naturalWidth ? Promise.resolve(img) : new Promise((resolve) => img.addEventListener('load', () => resolve(img), { once: true }))
+}
 export function drawBead(ctx, eye, x, y, r) {
   ctx.save()
   // a soft shadow where the eye sits in the yarn
@@ -146,8 +152,9 @@ export function drawBead(ctx, eye, x, y, r) {
     let img = photos.get(eye.photo)
     if (!img) { img = new Image(); img.src = eye.photo; photos.set(eye.photo, img) }
     if (img.complete && img.naturalWidth) {
+      const s = r * 2 * (eye.zoom ?? 1) // zoom in to leave out a rim of background
       ctx.save(); ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.clip()
-      ctx.drawImage(img, x - r, y - r, r * 2, r * 2); ctx.restore()
+      ctx.drawImage(img, x - s / 2, y - s / 2, s, s); ctx.restore()
       ctx.beginPath(); ctx.ellipse(x - r * 0.3, y - r * 0.4, r * 0.3, r * 0.18, 0, 0, Math.PI * 2); ctx.fillStyle = 'rgba(255,255,255,0.7)'; ctx.fill()
       ctx.restore()
       return
@@ -171,6 +178,60 @@ export function drawBead(ctx, eye, x, y, r) {
   ctx.fillStyle = `rgba(255,255,255,${finish === 'metallic' ? 0.55 : 0.85})`; ctx.fill()
   if (finish === 'clear') { ctx.beginPath(); ctx.arc(x + r * 0.25, y + r * 0.3, r * 0.28, 0, Math.PI * 2); ctx.fillStyle = 'rgba(255,255,255,0.18)'; ctx.fill() }
   ctx.restore()
+}
+
+// A photo of one of your eyes, cut tight around the eye. A screenshot or photo usually has background around the
+// eye (often white); cutting the middle square out as it is would leave that as a ring. So: find the background
+// color from the picture's edges, find everything that isn't it (the eye), and crop a square just inside the
+// eye's edge. Returns a small JPEG data URL.
+export async function eyePhoto(file, out = 240) {
+  const url = URL.createObjectURL(file)
+  try {
+    const img = await new Promise((resolve, reject) => {
+      const i = new Image()
+      i.onload = () => resolve(i)
+      i.onerror = () => reject(new Error("That file isn't a picture I can open."))
+      i.src = url
+    })
+    const k = Math.min(1, 600 / Math.max(img.width, img.height))
+    const w = Math.max(1, Math.round(img.width * k)), h = Math.max(1, Math.round(img.height * k))
+    const c = document.createElement('canvas')
+    c.width = w; c.height = h
+    const ctx = c.getContext('2d', { willReadFrequently: true })
+    ctx.drawImage(img, 0, 0, w, h)
+    const d = ctx.getImageData(0, 0, w, h).data
+    // the background: the most common color along the edges
+    const edge = []
+    for (let x = 0; x < w; x++) edge.push(x, (h - 1) * w + x)
+    for (let y = 0; y < h; y++) edge.push(y * w, y * w + w - 1)
+    const pick = (ch) => { const v = edge.map((i) => d[i * 4 + ch]).sort((a, b) => a - b); return v[v.length >> 1] }
+    const bg = [pick(0), pick(1), pick(2)]
+    // the eye: rows and columns with a fair share of pixels that aren't background
+    const rows = new Uint32Array(h), cols = new Uint32Array(w)
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+      const i = (y * w + x) * 4
+      if (Math.abs(d[i] - bg[0]) + Math.abs(d[i + 1] - bg[1]) + Math.abs(d[i + 2] - bg[2]) > 60) { rows[y]++; cols[x]++ }
+    }
+    const span = (counts, len, other) => {
+      const min = Math.max(2, other * 0.04)
+      let a = 0, b = len - 1
+      while (a < len && counts[a] < min) a++
+      while (b > a && counts[b] < min) b--
+      return [a, b]
+    }
+    const [x0, x1] = span(cols, w, h), [y0, y1] = span(rows, h, w)
+    let cx = w / 2, cy = h / 2, side = Math.min(w, h)
+    if (x1 > x0 + 8 && y1 > y0 + 8) {
+      cx = (x0 + x1 + 1) / 2; cy = (y0 + y1 + 1) / 2
+      side = Math.min(x1 - x0 + 1, y1 - y0 + 1) * 0.94 // just inside the eye's edge
+    }
+    const o = document.createElement('canvas')
+    o.width = o.height = out
+    o.getContext('2d').drawImage(c, cx - side / 2, cy - side / 2, side, side, 0, 0, out, out)
+    return o.toDataURL('image/jpeg', 0.9)
+  } finally {
+    URL.revokeObjectURL(url)
+  }
 }
 
 // Where the eyes are, from the painted Eyes part: one circle per separate patch

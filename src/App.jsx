@@ -201,7 +201,7 @@ export default function App() {
         {storageProblem && <p className="mb-4 rounded-2xl bg-accent-soft px-4 py-3 text-sm">This browser isn&apos;t letting the site save pictures (a private window does this). Things will work, but patterns won&apos;t be here next time.</p>}
         {!loaded ? <p className="py-20 text-center text-muted">Loading…</p>
           : page === 'materials' ? <Materials eyes={eyes} setEyes={setEyes} materials={materials} setMaterials={setMaterials} />
-          : page === 'makes' ? <Makes makes={makes} setMakes={setMakes} library={library} setLibrary={setLibrary} yarns={yarns} eyes={eyes} materials={materials} />
+          : page === 'makes' ? <Makes makes={makes} setMakes={setMakes} library={library} setLibrary={setLibrary} yarns={yarns} eyes={eyes} materials={materials} looks={looks} patterns={patterns} />
           : page === 'looks' ? <Looks looks={looks} setLooks={setLooks} patterns={patterns} yarns={yarns} eyes={eyes} openLook={openLook} open={sub ?? null} />
             : page === 'picture' ? <Preview patterns={patterns} savePattern={savePattern} removePattern={removePattern} yarns={yarns} yarnPhotos={yarnPhotos} eyes={eyes}
               current={current} setCurrent={setCurrent} work={work} setWork={setWork} looks={looks} addLook={(l) => setLooks((prev) => [l, ...prev])} />

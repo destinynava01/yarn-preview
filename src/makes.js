@@ -5,7 +5,7 @@ export const MAKE_LIST_VERSION = 1
 
 const make = (name, price, qty) => ({
   id: `make-${name.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`, since: 1, name, price, qty,
-  photoIds: [], patternId: null, yarnIds: [], materials: [], notes: '', made: null, created: 0,
+  photoIds: [], lookId: null, patternId: null, yarnIds: [], materials: [], notes: '', created: 0,
 })
 
 export const STARTER_MAKES = [

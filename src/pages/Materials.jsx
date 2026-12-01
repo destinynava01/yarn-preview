@@ -2,7 +2,8 @@ import { useState } from 'react'
 import { Button, Modal } from '../components/ui'
 import MaterialIcon from '../components/MaterialIcon'
 import { KINDS, asEye, kindOf } from '../materials'
-import { forgetFile, keepFile, shrinkPhoto, uid } from '../store'
+import { forgetFile, keepFile, uid } from '../store'
+import { eyePhoto } from '../eyes'
 
 // Materials: your craft drawer. Safety eyes get a box of their own (the Picture tool uses them); everything else
 // (beads, pearls, marbles, hair clips, ...) is sorted into boxes by where you got it: Michaels, Amazon, and so on.
@@ -126,7 +127,7 @@ function MaterialEditor({ item, isNew, onSave, onRemove, onClose }) {
     if (!file) return
     setBusy(true)
     try {
-      if (isEye) set({ kind: 'photo', photo: await shrinkPhoto(file, 200, { square: true }) }) // an eye photo is cut into a circle
+      if (isEye) set({ kind: 'photo', photo: await eyePhoto(file), zoom: 1 }) // cut tight around the eye, then shown as a circle
       else {
         const old = draft.photoId
         set({ photoId: await keepFile(file, { photo: true }) })
@@ -205,6 +206,11 @@ function MaterialEditor({ item, isNew, onSave, onRemove, onClose }) {
             <input type="number" min="0" value={draft.qty ?? ''} onChange={(e) => set({ qty: e.target.value === '' ? null : Math.max(0, Number(e.target.value)) })} className={`${field} w-24`} />
           </label>
         </div>
+        {isEye && draft.kind === 'photo' && (
+          <label className="block text-sm font-medium">Zoom <span className="font-normal text-muted">(zoom in if a ring of background shows around the eye)</span>
+            <input type="range" min="1" max="1.8" step="0.02" value={draft.zoom ?? 1} onChange={(e) => set({ zoom: Number(e.target.value) })} className="mt-1 w-full accent-[var(--color-accent)]" />
+          </label>
+        )}
         <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={Boolean(draft.few)} onChange={(e) => set({ few: e.target.checked })} /> Only a few left</label>
         <label className="block text-sm font-medium">Store link
           <input type="url" value={draft.link ?? ''} onChange={(e) => set({ link: e.target.value.trim() || null })} placeholder="https://…" className={field} />
