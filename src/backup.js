@@ -1,7 +1,7 @@
 // A backup of everything the site keeps in this browser, as one file: your yarn (counts, colors, names), saved looks,
 // eyes, what you were working on, and every picture (pattern pictures, your yarn photos, saved pieces).
 // Save it on one computer and load it on another (or on the live site) to bring your shelf along.
-import { addToShelf, loadAllLookParts, loadPatterns, loadYarnPhotos } from './store'
+import { addToShelf, loadAllFiles, loadAllLookParts, loadPatterns, loadYarnPhotos } from './store'
 
 const APP = 'yarn-preview'
 
@@ -27,7 +27,7 @@ function readBytes(value) {
   return value
 }
 const withBytes = (item) => (item && typeof item === 'object' && 'mask' in item ? { ...item, mask: readBytes(item.mask) } : item)
-const KEYS = ['yarns', 'looks', 'my-eyes', 'work', 'current-pattern']
+const KEYS = ['yarns', 'looks', 'my-eyes', 'work', 'current-pattern', 'materials', 'makes', 'pattern-library']
 
 export async function saveBackup() {
   const local = {}
@@ -37,10 +37,10 @@ export async function saveBackup() {
       if (raw !== null) local[key] = JSON.parse(raw)
     } catch { /* unreadable: leave it out */ }
   }
-  const [patterns, yarnPhotos, lookParts] = await Promise.all([
-    loadPatterns().catch(() => []), loadYarnPhotos().catch(() => []), loadAllLookParts().catch(() => []),
+  const [patterns, yarnPhotos, lookParts, files] = await Promise.all([
+    loadPatterns().catch(() => []), loadYarnPhotos().catch(() => []), loadAllLookParts().catch(() => []), loadAllFiles().catch(() => []),
   ])
-  const backup = { app: APP, version: 1, saved: new Date().toISOString(), local, pictures: { patterns, yarnPhotos, lookParts } }
+  const backup = { app: APP, version: 1, saved: new Date().toISOString(), local, pictures: { patterns, yarnPhotos, lookParts, files } }
   const blob = new Blob([JSON.stringify(backup, writeBytes)], { type: 'application/json' })
   const url = URL.createObjectURL(blob)
   const a = document.createElement('a')
@@ -68,7 +68,7 @@ export async function loadBackup(file) {
   const read = (key, fallback) => { try { return JSON.parse(localStorage.getItem(key)) ?? fallback } catch { return fallback } }
   const write = (key, value) => localStorage.setItem(key, JSON.stringify(value))
   const theirs = backup.local
-  const added = { yarns: 0, looks: 0, patterns: 0, photos: 0 }
+  const added = { yarns: 0, looks: 0, patterns: 0, photos: 0, makes: 0, library: 0 }
 
   // yarn: add new ones; fill in counts and real colors on ones you have
   if (Array.isArray(theirs.yarns)) {
@@ -89,7 +89,7 @@ export async function loadBackup(file) {
     }
   }
   // saved looks and eyes: add the ones that aren't here
-  for (const [key, count] of [['looks', 'looks'], ['my-eyes', null]]) {
+  for (const [key, count] of [['looks', 'looks'], ['my-eyes', null], ['materials', null], ['makes', 'makes'], ['pattern-library', 'library']]) {
     if (!Array.isArray(theirs[key])) continue
     const mine = read(key, [])
     const extra = theirs[key].filter((t) => !mine.some((m) => m.id === t.id))
@@ -104,5 +104,6 @@ export async function loadBackup(file) {
   added.patterns = await addToShelf('patterns', list('patterns'))
   added.photos = await addToShelf('yarnPhotos', list('yarnPhotos'))
   await addToShelf('lookParts', list('lookParts'))
+  await addToShelf('files', list('files')) // PDFs and photos of your makes and materials
   return { ...added, saved: backup.saved }
 }

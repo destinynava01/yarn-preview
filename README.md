@@ -11,6 +11,12 @@ npm run dev
 
 ## How it works
 
+- **Materials**: your craft drawer. Safety eyes, beads, pearls, marbles, hair clips and anything else, each
+  with its color, size, how many you have, a photo, a store link and notes. The eyes here are the ones the
+  Picture tool offers.
+- **My makes**: the things you've made, with photos, how many you have on hand, the yarn, materials and pattern
+  used, and notes. Below them, the **pattern library**: PDF patterns (read right on the page) and video or web
+  patterns by their link (YouTube plays on the page).
 - **Picture tool**: paste a screenshot (Ctrl + V), drop a picture, or click **+**. Then say what it is:
   - **A chart**: the site finds the colors; pick a yarn for each.
   - **A photo of a piece**: make a part for each yarn (Belly, Midbody, Top), fill each one in with the
@@ -33,7 +39,10 @@ Everything is kept in your browser (nothing is uploaded).
 |---|---|
 | `src/yarns.js` | the starting yarn list |
 | `src/color.js` | finding colors, the magic wand and brush, painting with yarn |
-| `src/eyes.js` | finding safety eyes in a photo |
+| `src/eyes.js` | finding safety eyes in a photo, your eye list, drawing eyes |
+| `src/materials.js` | the kinds of materials |
+| `src/pages/Materials.jsx` | Materials |
+| `src/pages/Makes.jsx` | My makes and the pattern library |
 | `src/store.js` | saving (localStorage for small things, IndexedDB for pictures) |
 | `src/pages/Preview.jsx` | the Picture tool |
 | `src/pages/Stash.jsx` | My yarn |

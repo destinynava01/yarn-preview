@@ -6,11 +6,14 @@ import { skeinColors } from './color'
 import Preview from './pages/Preview'
 import Stash from './pages/Stash'
 import Looks from './pages/Looks'
+import Materials from './pages/Materials'
+import Makes from './pages/Makes'
 import { loadBackup, saveBackup } from './backup'
 
-// The whole site: the top bar, and whichever page the address (#/ for your yarn, #/picture, #/looks) asks for.
+// The whole site: the top bar, and whichever page the address (#/ for your yarn, #/materials, #/picture, #/looks,
+// #/makes) asks for.
 // Everything you make is kept here and handed to the pages.
-const PAGES = [['', 'My yarn'], ['picture', 'Picture tool'], ['looks', 'Saved']]
+const PAGES = [['', 'My yarn'], ['materials', 'Materials'], ['picture', 'Picture tool'], ['looks', 'Saved'], ['makes', 'My makes']]
 
 function useRoute() {
   const read = () => window.location.hash.replace(/^#\/?/, '')
@@ -30,7 +33,10 @@ export default function App() {
   const [looks, setLooks] = useStored('looks', [])
   const [current, setCurrent] = useStored('current-pattern', null)
   const [work, setWork] = useStored('work', {}) // per pattern: the yarn picked for each color / part
-  const [eyes] = useStored('my-eyes', STARTER_EYES) // your safety eyes (kept from when the pattern book had them)
+  const [eyes, setEyes] = useStored('my-eyes', STARTER_EYES) // your safety eyes
+  const [materials, setMaterials] = useStored('materials', []) // beads, pearls, marbles, hair clips, …
+  const [makes, setMakes] = useStored('makes', []) // things you've made
+  const [library, setLibrary] = useStored('pattern-library', []) // your PDF and video patterns
   const [yarnPhotos, setYarnPhotos] = useState({}) // yarn id -> your photo of it
   const [patterns, setPatterns] = useState([])
   const [loaded, setLoaded] = useState(false)
@@ -142,6 +148,8 @@ export default function App() {
       <main className="mx-auto w-full max-w-6xl flex-1 px-4 pb-16 pt-6">
         {storageProblem && <p className="mb-4 rounded-2xl bg-accent-soft px-4 py-3 text-sm">This browser isn&apos;t letting the site save pictures (a private window does this). Things will work, but patterns won&apos;t be here next time.</p>}
         {!loaded ? <p className="py-20 text-center text-muted">Loading…</p>
+          : page === 'materials' ? <Materials eyes={eyes} setEyes={setEyes} materials={materials} setMaterials={setMaterials} />
+          : page === 'makes' ? <Makes makes={makes} setMakes={setMakes} library={library} setLibrary={setLibrary} yarns={yarns} eyes={eyes} materials={materials} />
           : page === 'looks' ? <Looks looks={looks} setLooks={setLooks} patterns={patterns} yarns={yarns} eyes={eyes} openLook={openLook} open={sub ?? null} />
             : page === 'picture' ? <Preview patterns={patterns} savePattern={savePattern} removePattern={removePattern} yarns={yarns} yarnPhotos={yarnPhotos} eyes={eyes}
               current={current} setCurrent={setCurrent} work={work} setWork={setWork} looks={looks} addLook={(l) => setLooks((prev) => [l, ...prev])} />
@@ -173,7 +181,7 @@ function Backup() {
     if (!window.confirm("Load this backup? Anything in it that isn't here yet (patterns, color options, yarn, photos) is added. Everything already here stays as it is.")) return
     try {
       const n = await loadBackup(file)
-      const parts = [[n.patterns, 'picture'], [n.looks, 'saved look'], [n.yarns, 'yarn'], [n.photos, 'yarn photo']]
+      const parts = [[n.patterns, 'picture'], [n.looks, 'saved look'], [n.yarns, 'yarn'], [n.photos, 'yarn photo'], [n.makes, 'make'], [n.library, 'pattern']]
         .filter(([k]) => k).map(([k, what]) => `${k} ${what}${k === 1 ? '' : 's'}`)
       window.alert(parts.length ? `Added ${parts.join(', ')}. Everything that was already here is still here.` : 'Nothing new in that backup: you already have everything in it.')
       window.location.reload()
