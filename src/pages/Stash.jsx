@@ -2,7 +2,8 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { rgbToHex, swatchBackground } from '../color'
 import { shrinkPhoto, uid } from '../store'
 import { STARTER_YARNS } from '../yarns'
-import { Button, Card, Modal, Swatch } from '../components/ui'
+import { BRAND_NAMES, sleeveFor } from '../brands'
+import { Button, Modal, Swatch } from '../components/ui'
 
 const STYLES = [
   ['solid', 'Solid', 'one color'],
@@ -10,6 +11,7 @@ const STYLES = [
   ['stripe', 'Self-striping', 'wide bands of color'],
   ['ombre', 'Ombre', 'a slow fade from one color to the next'],
   ['speckle', 'Speckled', 'one main color (the first) with little flecks'],
+  ['stonewash', 'Stonewash', 'one color, softly mottled lighter and darker'],
 ]
 
 // Your yarn: every skein as a swatch. Click one to fix its colors, count or name.
@@ -23,17 +25,20 @@ export default function Stash({ yarns, setYarns, yarnPhotos, setYarnPhoto }) {
     try { setYarnPhoto(photoFor, await shrinkPhoto(file)) } catch (e) { alert(e.message) }
   }
   const [filter, setFilter] = useState('all')
+  const [brand, setBrand] = useState('') // '' = every brand
+  const brands = useMemo(() => [...new Set([...BRAND_NAMES.filter((b) => yarns.some((yn) => yn.brand === b)), ...yarns.map((yn) => yn.brand).filter(Boolean)])], [yarns])
   const [editing, setEditing] = useState(null) // a copy of the yarn being edited
 
   const list = useMemo(() => yarns.filter((yn) => {
     if (!yn.name.toLowerCase().includes(search.toLowerCase())) return false
+    if (brand && yn.brand !== brand) return false
     if (filter === 'stock') return yn.qty !== 0
     if (filter === 'out') return yn.qty === 0
     if (filter === 'multi') return yn.colors.length > 1
     if (filter === 'sparkle') return yn.sparkle
     if (filter === 'guessed') return yn.guessed
     return true
-  }), [yarns, search, filter])
+  }), [yarns, search, filter, brand])
   const guessedCount = yarns.filter((yn) => yn.guessed).length
 
   const setQty = (id, qty) => setYarns(yarns.map((yn) => (yn.id === id ? { ...yn, qty } : yn)))
@@ -50,15 +55,15 @@ export default function Stash({ yarns, setYarns, yarnPhotos, setYarnPhoto }) {
     <>
       <header className="fade-up flex flex-wrap items-end justify-between gap-4">
         <div>
-          <h1 className="font-display text-4xl font-bold">My yarn</h1>
+          <h1 className="font-display text-4xl font-bold">My yarn shelf</h1>
           <p className="mt-1 text-muted">{yarns.length} yarns · {yarns.filter((yn) => yn.qty > 0).reduce((s, yn) => s + yn.qty, 0)} skeins counted</p>
         </div>
-        <Button onClick={() => setEditing({ id: uid(), name: '', brand: 'I Love This Yarn', colors: ['#cc8899'], style: 'solid', sparkle: false, qty: 1, guessed: false })}>+ Add a yarn</Button>
+        <Button onClick={() => setEditing({ id: uid(), name: '', brand: brand || brands[0] || 'I Love This Yarn', colors: ['#cc8899'], style: 'solid', sparkle: false, qty: 1, guessed: false })}>+ Add a yarn</Button>
       </header>
 
       {guessedCount > 0 && (
         <p className="mt-4 rounded-2xl bg-accent-soft px-4 py-3 text-sm">
-          🎨 {guessedCount} yarns still have <b>estimated</b> colors, guessed from their names. Add your photo of the skein (the 📷 half of the card), then open the yarn and click your photo to take its real color.
+          🎨 {guessedCount} yarns still have <b>estimated</b> colors, guessed from their names. Add your photo of the skein (the 📷 on its tag) and its real color is taken from the photo.
         </p>
       )}
 
@@ -70,27 +75,42 @@ export default function Stash({ yarns, setYarns, yarnPhotos, setYarnPhoto }) {
             className={`rounded-full border px-3 py-1 text-sm ${filter === f ? 'border-accent bg-accent text-white' : 'border-line bg-card text-muted hover:text-ink'}`}>{label}</button>
         ))}
       </div>
+      {brands.length > 1 && (
+        <div className="mt-2 flex flex-wrap items-center gap-2" role="group" aria-label="Brand">
+          {['', ...brands].map((b) => {
+            const sleeve = b ? sleeveFor(b) : null
+            return (
+              <button key={b || 'all'} type="button" onClick={() => setBrand(b)}
+                className={`flex items-center gap-1.5 rounded-full border px-3 py-1 text-sm ${brand === b ? 'border-accent bg-accent-soft text-ink' : 'border-line bg-card text-muted hover:text-ink'}`}>
+                {sleeve && <span className="h-3.5 w-3.5 rounded-sm border border-black/15" style={{ background: sleeve.stripe ?? sleeve.paper }} aria-hidden />}
+                {b || 'Every brand'} <span className="text-xs opacity-70">{b ? yarns.filter((yn) => yn.brand === b).length : yarns.length}</span>
+              </button>
+            )
+          })}
+        </div>
+      )}
 
-      <div className="mt-5 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
-        {list.map((yn) => (
-          <Card key={yn.id} className={`flex flex-col p-0! overflow-hidden ${yn.qty === 0 ? 'opacity-55' : ''}`}>
-            {/* half the site's color, half your photo of the skein */}
-            <div className="flex h-24">
-              <button type="button" onClick={() => setEditing({ ...yn })} className="w-1/2" style={{ background: swatchBackground(yn) }} aria-label={`Edit ${yn.name}`} />
+      {/* the yarn shelf: every yarn as its skeins (one per skein you have, up to three), with a tag on top */}
+      <div className="shelf mt-5 grid auto-rows-[178px] grid-cols-[repeat(auto-fill,minmax(128px,1fr))] gap-x-3">
+        {list.map((yn, i) => (
+          <div key={yn.id} className="flex flex-col items-center justify-end pb-[22px]">
+            <div className="relative mb-2 w-full max-w-[124px] rounded-md border border-[#d9c7ab] bg-card px-2 pb-1 pt-2 text-center shadow-sm" style={{ rotate: `${[-2, 1.5, -0.5, 2, -1.5][i % 5]}deg` }}>
+              <span className="absolute -top-1.5 left-1/2 h-3 w-3 -translate-x-1/2 rounded-full border-2 border-[#d9c7ab] bg-page" aria-hidden />
+              <button type="button" onClick={() => setEditing({ ...yn })} className="block w-full truncate font-hand text-xl leading-none hover:text-accent" title={yn.name}>{yn.name}</button>
+              <span className="block truncate text-[10px] text-muted">{brands.length > 1 && !brand ? `${yn.brand} · ` : ''}{yn.guessed ? 'estimated · ' : ''}{STYLES.find((s) => s[0] === yn.style)?.[1]}{yn.sparkle ? ' · sparkle' : ''}</span>
+              <div className="mt-0.5 flex items-center justify-between text-xs">
+                <button type="button" onClick={() => setQty(yn.id, Math.max(0, (yn.qty ?? 1) - 1))} className="h-5 w-5 rounded-full border border-line leading-none hover:border-accent" aria-label={`One less ${yn.name}`}>−</button>
+                <span className="text-muted">{yn.qty === null ? 'how many?' : yn.qty === 0 ? 'out' : `×${yn.qty}`}</span>
+                <button type="button" onClick={() => setQty(yn.id, (yn.qty ?? 0) + 1)} className="h-5 w-5 rounded-full border border-line leading-none hover:border-accent" aria-label={`One more ${yn.name}`}>+</button>
+              </div>
               {yarnPhotos[yn.id]
-                ? <button type="button" onClick={() => setEditing({ ...yn })} className="w-1/2" aria-label={`Edit ${yn.name}`}><img src={yarnPhotos[yn.id]} alt={`My ${yn.name}`} className="h-full w-full object-cover" /></button>
-                : <button type="button" onClick={() => askPhoto(yn.id)} className="flex w-1/2 flex-col items-center justify-center gap-1 border-l border-dashed border-line bg-page text-xs text-muted hover:text-accent"><span className="text-lg">📷</span>Add your photo</button>}
+                ? <button type="button" onClick={() => setEditing({ ...yn })} className="absolute -right-3 -top-3 h-9 w-9 rotate-6 overflow-hidden rounded-sm border-2 border-white shadow" aria-label={`Your photo of ${yn.name}`}><img src={yarnPhotos[yn.id]} alt="" className="h-full w-full object-cover" /></button>
+                : <button type="button" onClick={() => askPhoto(yn.id)} className="absolute -right-2 -top-2 rounded-full bg-card px-1 text-sm shadow hover:scale-110" title="Add your photo of it" aria-label={`Add your photo of ${yn.name}`}>📷</button>}
             </div>
-            <button type="button" onClick={() => setEditing({ ...yn })} className="text-left">
-              <span className="block px-3 pt-2 font-medium leading-tight">{yn.name}</span>
-              <span className="block px-3 text-xs text-muted">{yn.guessed ? 'estimated color · ' : ''}{STYLES.find((s) => s[0] === yn.style)?.[1]}{yn.sparkle ? ' · sparkle' : ''}</span>
+            <button type="button" onClick={() => setEditing({ ...yn })} aria-label={`Edit ${yn.name}`} className="transition hover:-translate-y-1">
+              <SkeinStack yarn={yn} />
             </button>
-            <div className="mt-auto flex items-center justify-between px-3 py-2 text-sm">
-              <button type="button" onClick={() => setQty(yn.id, Math.max(0, (yn.qty ?? 1) - 1))} className="h-7 w-7 rounded-full border border-line hover:border-accent" aria-label={`One less ${yn.name}`}>−</button>
-              <span className="text-muted">{yn.qty === null ? 'how many?' : yn.qty === 0 ? 'out of it' : `${yn.qty} skein${yn.qty === 1 ? '' : 's'}`}</span>
-              <button type="button" onClick={() => setQty(yn.id, (yn.qty ?? 0) + 1)} className="h-7 w-7 rounded-full border border-line hover:border-accent" aria-label={`One more ${yn.name}`}>+</button>
-            </div>
-          </Card>
+          </div>
         ))}
       </div>
       {list.length === 0 && <p className="py-10 text-center text-muted">No yarn matches that.</p>}
@@ -103,6 +123,36 @@ export default function Stash({ yarns, setYarns, yarnPhotos, setYarnPhoto }) {
       {editing && <YarnEditor yarn={editing} isNew={!yarns.some((yn) => yn.id === editing.id)} onSave={save} onRemove={remove} onClose={() => setEditing(null)}
         photo={yarnPhotos[editing.id]} onPhoto={(dataUrl) => setYarnPhoto(editing.id, dataUrl)} />}
     </>
+  )
+}
+
+// A skein like the ones from the store: a wound log of yarn with its brand's paper band round the middle
+function Skein({ yarn, className = '' }) {
+  const sleeve = sleeveFor(yarn.brand)
+  const mark = yarn.sparkle ? sleeve.sparkleMark : sleeve.mark
+  return (
+    <span className={`relative block h-[42px] w-[96px] overflow-hidden rounded-full shadow-[0_3px_4px_rgba(60,35,15,0.3)] ${className}`} style={{ background: swatchBackground(yarn) }}>
+      {/* the wraps of yarn, and the light on a round log */}
+      <span className="absolute inset-0" style={{ background: 'repeating-linear-gradient(112deg, rgba(255,255,255,0.2) 0 1.5px, transparent 1.5px 4px, rgba(0,0,0,0.1) 4px 5px, transparent 5px 7px)' }} />
+      <span className="absolute inset-0" style={{ background: 'linear-gradient(rgba(255,255,255,0.35), transparent 35%, transparent 60%, rgba(0,0,0,0.3)), radial-gradient(ellipse 22% 60% at 4% 50%, rgba(0,0,0,0.25), transparent), radial-gradient(ellipse 22% 60% at 96% 50%, rgba(0,0,0,0.25), transparent)' }} />
+      {/* the brand's paper band */}
+      <span className={`absolute inset-y-0 left-1/2 flex w-[34%] -translate-x-1/2 items-center justify-center border-x border-dashed border-black/15 leading-none ${sleeve.font === 'hand' ? 'font-hand text-[15px]' : 'text-[11px] font-black'}`}
+        style={{ background: sleeve.paper, color: sleeve.ink, backgroundImage: `${sleeve.stripe ? `linear-gradient(${sleeve.stripe} 0 18%, transparent 18% 82%, ${sleeve.stripe} 82%), ` : ''}linear-gradient(rgba(255,255,255,0.5), transparent 40%, rgba(0,0,0,0.12))` }}
+        title={yarn.brand}>{mark}</span>
+    </span>
+  )
+}
+
+// One skein per skein you have, stacked like logs (up to three); a dotted outline when you're out of it
+function SkeinStack({ yarn }) {
+  if (yarn.qty === 0) return <span className="block h-[42px] w-[96px] rounded-full border-2 border-dashed border-wood-dark/40 opacity-60" title="Out of it" />
+  const n = Math.min(3, Math.max(1, yarn.qty ?? 1))
+  if (n === 1) return <Skein yarn={yarn} />
+  return (
+    <span className="flex flex-col items-center">
+      <Skein yarn={yarn} className="-mb-2 z-10 scale-95" />
+      <span className="flex">{n === 3 ? <><Skein yarn={yarn} className="-mr-6 scale-95" /><Skein yarn={yarn} className="scale-95" /></> : <Skein yarn={yarn} />}</span>
+    </span>
   )
 }
 
@@ -121,8 +171,9 @@ function YarnEditor({ yarn, isNew, onSave, onRemove, onClose, photo, onPhoto }) 
             className="mt-1 w-full rounded-xl border border-line bg-page px-3 py-2 font-normal outline-none focus:border-accent" />
         </label>
         <label className="block text-sm font-medium">Brand
-          <input value={draft.brand} onChange={(e) => set({ brand: e.target.value })}
+          <input value={draft.brand} onChange={(e) => set({ brand: e.target.value })} list="brand-names"
             className="mt-1 w-full rounded-xl border border-line bg-page px-3 py-2 font-normal outline-none focus:border-accent" />
+          <datalist id="brand-names">{BRAND_NAMES.map((b) => <option key={b} value={b} />)}</datalist>
         </label>
 
         <fieldset>

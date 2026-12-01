@@ -79,6 +79,32 @@ export function getPixels(dataUrl) {
 }
 
 // Find the k main colors of a picture. Returns hex codes, most-used first.
+// The colors of a skein from your photo of it, most-used first. Looks at the middle 80% of the photo, splits
+// it into a few more groups than needed (shadows, highlights, the label, the background), then keeps the
+// biggest groups. If the yarn is clearly colorful, grays and whites (label, background) are skipped.
+export async function skeinColors(dataUrl, count = 1) {
+  const image = await getPixels(dataUrl)
+  const { width: w, height: h, data } = image
+  const x0 = Math.floor(w * 0.1), y0 = Math.floor(h * 0.1), cw = Math.max(1, Math.floor(w * 0.8)), ch = Math.max(1, Math.floor(h * 0.8))
+  const crop = new Uint8ClampedArray(cw * ch * 4)
+  for (let y = 0; y < ch; y++) crop.set(data.subarray(((y0 + y) * w + x0) * 4, ((y0 + y) * w + x0 + cw) * 4), y * cw * 4)
+  const part = { width: cw, height: ch, data: crop }
+  const palette = findColors(part, count + 4)
+  const share = shares(labelPixels(part, palette), palette.length)
+  const groups = palette.map((hex, i) => {
+    const c = hexToRgb(hex)
+    const sat = (Math.max(...c) - Math.min(...c)) / Math.max(1, Math.max(...c))
+    return { hex, share: share[i], sat, white: Math.min(...c) > 225 }
+  })
+  const colorful = groups.filter((g) => g.sat > 0.25)
+  const notWhite = groups.filter((g) => !g.white)
+  const sum = (list) => list.reduce((t, g) => t + g.share, 0)
+  const pool = sum(colorful) > sum(notWhite) * 0.4 ? colorful : notWhite
+  const ranked = (pool.length ? pool : groups).sort((a, b) => b.share - a.share)
+  // extra colors must be a real part of the skein, not a sliver (like a bit of the label)
+  return ranked.filter((g, i) => i === 0 || g.share >= ranked[0].share * 0.3).slice(0, count).map((g) => g.hex)
+}
+
 export function findColors(image, k) {
   const { data } = image
   const total = data.length / 4
@@ -164,6 +190,22 @@ function yarnColorAt(yarn, cols, x, y, w, h) {
     const fy = Math.floor(y / fleck)
     return hash(fx * 3 + 11, fy * 5 + 7) < 0.13 ? cols[1 + Math.floor(hash(fx, fy + 99) * (n - 1))] : cols[0]
   }
+  if (yarn.style === 'stonewash') {
+    // one color, softly mottled lighter and darker in small blotches that run along the strand
+    const cw = Math.max(3, Math.round(w / 45))
+    const ch = Math.max(2, Math.round(cw / 2.5))
+    const gx = x / cw, gy = y / ch
+    const x0 = Math.floor(gx), y0 = Math.floor(gy), fx = gx - x0, fy = gy - y0
+    const sx = fx * fx * (3 - 2 * fx), sy = fy * fy * (3 - 2 * fy)
+    const top = hash(x0, y0) * (1 - sx) + hash(x0 + 1, y0) * sx
+    const bot = hash(x0, y0 + 1) * (1 - sx) + hash(x0 + 1, y0 + 1) * sx
+    const t = Math.min(0.999, Math.max(0, ((top * (1 - sy) + bot * sy) - 0.5) * 1.6 + 0.5))
+    const byLight = [...cols].sort((p, q) => lum(p) - lum(q)) // darkest to lightest
+    const k = t * (n - 1)
+    const i = Math.min(n - 2, Math.floor(k))
+    const f = k - i
+    return [0, 1, 2].map((j) => byLight[i][j] * (1 - f) + byLight[i + 1][j] * f)
+  }
   if (yarn.style === 'ombre') {
     const t = (y / Math.max(1, h - 1)) * (n - 1)
     const i = Math.min(n - 2, Math.floor(t))
@@ -232,6 +274,10 @@ export function swatchBackground(yarn) {
   let base
   if (c.length === 1 || yarn.style === 'solid') base = `linear-gradient(${c[0]}, ${c[0]})`
   else if (yarn.style === 'ombre') base = `linear-gradient(180deg, ${c.join(', ')})`
+  else if (yarn.style === 'stonewash') {
+    const blots = c.slice(1).map((x, i) => `radial-gradient(ellipse ${9 + i * 4}px ${4 + i * 2}px at ${25 + i * 41}% ${35 + i * 30}%, ${x}, transparent) 0 0 / ${16 + i * 7}px ${12 + i * 5}px`)
+    base = `${blots.join(', ')}, linear-gradient(${c[0]}, ${c[0]})`
+  }
   else if (yarn.style === 'speckle') {
     const dots = c.slice(1).map((x, i) => `radial-gradient(circle at ${20 + i * 23}% ${30 + ((i * 37) % 50)}%, ${x} 0 1.6px, transparent 2.2px) 0 0 / ${11 + i * 3}px ${11 + i * 3}px`)
     base = `${dots.join(', ')}, linear-gradient(${c[0]}, ${c[0]})`
@@ -282,7 +328,8 @@ function softened(image) {
 
 // Magic wand: from the clicked pixel, spread to touching pixels of a similar color and give them to `part`.
 // `tolerance` is how different a color can be and still count (bigger = spreads further).
-export function magicWand(image, mask, x, y, tolerance, part) {
+// `locked` (optional): a part that other parts can't paint over (the eyes)
+export function magicWand(image, mask, x, y, tolerance, part, locked = 0) {
   const { width: w, height: h } = image
   const soft = softened(image)
   const start = y * w + x
@@ -294,7 +341,7 @@ export function magicWand(image, mask, x, y, tolerance, part) {
   seen[start] = 1
   while (stack.length) {
     const i = stack.pop()
-    mask[i] = part
+    if (!locked || mask[i] !== locked || part === locked) mask[i] = part
     filled.push(i)
     const px = i % w
     const neighbors = [px > 0 ? i - 1 : -1, px < w - 1 ? i + 1 : -1, i - w, i + w]
@@ -321,11 +368,11 @@ export function magicWand(image, mask, x, y, tolerance, part) {
 }
 
 // Brush: a round dab of `part` (0 erases)
-export function brushDab(mask, w, h, cx, cy, radius, part) {
+export function brushDab(mask, w, h, cx, cy, radius, part, locked = 0) {
   const r2 = radius * radius
   for (let y = Math.max(0, Math.floor(cy - radius)); y <= Math.min(h - 1, cy + radius); y++) {
     for (let x = Math.max(0, Math.floor(cx - radius)); x <= Math.min(w - 1, cx + radius); x++) {
-      if ((x - cx) ** 2 + (y - cy) ** 2 <= r2) mask[y * w + x] = part
+      if ((x - cx) ** 2 + (y - cy) ** 2 <= r2 && (!locked || part === 0 || part === locked || mask[y * w + x] !== locked)) mask[y * w + x] = part
     }
   }
 }

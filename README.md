@@ -11,18 +11,19 @@ npm run dev
 
 ## How it works
 
-- **Fish** (the main page): an estimate of your fish, drawn stitch by stitch. Pick a yarn for the **top**
-  (the tail matches it), the **midbody** and the **belly** (the eye ring matches it), choose an eye, and save
-  the ones you like. Add your own eyes: a colored safety eye or bead, a googly eye, or a photo of your eye.
 - **Picture tool**: paste a screenshot (Ctrl + V), drop a picture, or click **+**. Then say what it is:
   - **A chart**: the site finds the colors; pick a yarn for each.
   - **A photo of a piece**: make a part for each yarn (Belly, Midbody, Top), fill each one in with the
     magic wand or brush, then pick a yarn for each part. Pieces that share a yarn (a tail that matches the
     top) go in the same part. Light and shadow are kept so the stitches still show.
-- **My yarn**: your stash. Each card is half the site's color, half your own photo of the skein (click
-  📷 to add it). Colors were measured from the store's photos; open a yarn and click your photo to fix one. Multicolor, self-striping, ombre and sparkle yarn are drawn
-  as such.
-- **Saved**: every fish (and picture look) you save, side by side.
+    **👁️ Find eyes** finds the safety eyes and keeps them as they are (the other parts can't paint over them).
+- **My yarn** (the main page): your yarn shelf. Each yarn sits on the shelf as its skeins (one per skein you
+  have, up to three), with a tag for its name and count. Click 📷 on a tag to add your photo of the skein; a yarn
+  whose color was only guessed takes its color from your photo. Click a skein to fix its colors. Multicolor,
+  self-striping, ombre, speckled, stonewash and sparkle yarn are drawn as such.
+- **Saved**: one card per pattern. Click one to see all its color options side by side, and **✨ Try new
+  colors** to add more. The first save of a painted photo only saves where each part is; every save after that
+  adds a color option. Repaint the parts and the next save starts a new pattern.
 
 Everything is kept in your browser (nothing is uploaded).
 
@@ -31,10 +32,8 @@ Everything is kept in your browser (nothing is uploaded).
 | File | What it does |
 |---|---|
 | `src/yarns.js` | the starting yarn list |
-| `src/fish.js` | the fish's shape, stitches, and how each kind of yarn colors them |
-| `src/components/Fish.jsx` | draws the fish and the eyes |
-| `src/pages/FishPage.jsx` | the Fish page and the eye editor |
 | `src/color.js` | finding colors, the magic wand and brush, painting with yarn |
+| `src/eyes.js` | finding safety eyes in a photo |
 | `src/store.js` | saving (localStorage for small things, IndexedDB for pictures) |
 | `src/pages/Preview.jsx` | the Picture tool |
 | `src/pages/Stash.jsx` | My yarn |

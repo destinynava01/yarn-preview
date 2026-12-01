@@ -1,19 +1,15 @@
 import { useEffect, useState } from 'react'
-import { forgetPattern, forgetYarnPhoto, loadPatterns, loadYarnPhotos, storePattern, storeYarnPhoto, useStored } from './store'
+import { forgetLookParts, forgetPattern, forgetYarnPhoto, loadLookParts, loadPatterns, pieceOf, loadYarnPhotos, storePattern, storeYarnPhoto, useStored } from './store'
 import { STARTER_YARNS } from './yarns'
+import { STARTER_EYES } from './eyes'
+import { skeinColors } from './color'
 import Preview from './pages/Preview'
-import PatternBook from './pages/PatternBook'
-import { STARTER_EYES } from './patterns'
 import Stash from './pages/Stash'
 import Looks from './pages/Looks'
 
-// The whole site: the top bar, and whichever page the address (#/, #/picture, #/yarn, #/looks) asks for.
+// The whole site: the top bar, and whichever page the address (#/ for your yarn, #/picture, #/looks) asks for.
 // Everything you make is kept here and handed to the pages.
-const PAGES = [['', 'Pattern book'], ['yarn', 'My yarn'], ['looks', 'Saved'], ['picture', 'Picture tool']]
-
-// Things saved by the earlier version of the site, so they carry over
-const carryOver = (key, fallback) => { try { return JSON.parse(localStorage.getItem(key)) ?? fallback } catch { return fallback } }
-const OLD_EYES = ['googly', 'black', 'pink', 'gold', 'green'] // the old starting eyes (replaced by your real ones)
+const PAGES = [['', 'My yarn'], ['picture', 'Picture tool'], ['looks', 'Saved']]
 
 function useRoute() {
   const read = () => window.location.hash.replace(/^#\/?/, '')
@@ -32,23 +28,22 @@ export default function App() {
   const [looks, setLooks] = useStored('looks', [])
   const [current, setCurrent] = useStored('current-pattern', null)
   const [work, setWork] = useStored('work', {}) // per pattern: the yarn picked for each color / part
-  const [book, setBook] = useStored('book-pattern', 'fish') // which pattern is open in the pattern book
-  const [designs, setDesigns] = useStored('designs', () => ({ fish: carryOver('fish-design', {}) })) // your choices per pattern
-  const [savedDesigns, setSavedDesigns] = useStored('saved-designs', () => carryOver('saved-fish', []).map((f) => ({ ...f, pattern: 'fish' })))
-  const [eyes, setEyes] = useStored('my-eyes', () => [...STARTER_EYES, ...carryOver('eyes', []).filter((e) => !OLD_EYES.includes(e.id))])
+  const [eyes] = useStored('my-eyes', STARTER_EYES) // your safety eyes (kept from when the pattern book had them)
   const [yarnPhotos, setYarnPhotos] = useState({}) // yarn id -> your photo of it
   const [patterns, setPatterns] = useState([])
   const [loaded, setLoaded] = useState(false)
   const [storageProblem, setStorageProblem] = useState(false)
 
-  // Yarns still on a guessed color pick up the measured one from the starting list (keeps your counts;
-  // yarns you've edited are left alone)
+  // Yarns still on a guessed color pick up the measured one from the starting list, and yarns you haven't
+  // changed pick up fixes to it (like a new style). Keeps your counts; yarns you've edited are left alone.
   useEffect(() => {
     setYarns((prev) => {
       let changed = false
       const next = prev.map((yn) => {
         const measured = STARTER_YARNS.find((s) => s.id === yn.id && !s.guessed)
-        if (!yn.guessed || !measured) return yn
+        if (!measured) return yn
+        const same = !yn.guessed && JSON.stringify(yn.colors) === JSON.stringify(measured.colors)
+        if (!(yn.guessed || same) || (same && yn.style === measured.style && yn.link === measured.link)) return yn
         changed = true
         return { ...measured, qty: yn.qty }
       })
@@ -78,25 +73,33 @@ export default function App() {
   }
   function removePattern(id) {
     setPatterns((prev) => prev.filter((p) => p.id !== id))
-    setLooks((prev) => prev.filter((l) => l.patternId !== id))
+    setLooks((prev) => {
+      new Set(prev.filter((l) => l.patternId === id).map(pieceOf).filter(Boolean)).forEach((piece) => forgetLookParts(piece).catch(() => {}))
+      return prev.filter((l) => l.patternId !== id)
+    })
     setWork((prev) => { const next = { ...prev }; delete next[id]; return next })
     forgetPattern(id).catch(() => {})
   }
   function setYarnPhoto(id, dataUrl) {
     setYarnPhotos((prev) => { const next = { ...prev }; if (dataUrl) next[id] = dataUrl; else delete next[id]; return next })
     ;(dataUrl ? storeYarnPhoto(id, dataUrl) : forgetYarnPhoto(id)).catch(() => setStorageProblem(true))
+    // a yarn still on a color guessed from its name takes its color from your photo (measured ones are left alone)
+    const yarn = yarns.find((yn) => yn.id === id)
+    if (dataUrl && yarn?.guessed) {
+      skeinColors(dataUrl, yarn.colors.length).then((colors) => {
+        if (colors.length) setYarns((prev) => prev.map((yn) => (yn.id === id && yn.guessed ? { ...yn, colors, guessed: false, fromPhoto: true } : yn)))
+      }).catch(() => {})
+    }
   }
-  function openDesign(saved) {
-    setDesigns((prev) => ({ ...prev, [saved.pattern]: saved.design }))
-    setBook(saved.pattern)
-    window.location.hash = '#/'
-  }
-  function openLook(look) {
+  async function openLook(look) {
     const pattern = patterns.find((p) => p.id === look.patternId)
     if (!pattern) return
     if (look.mode === 'parts') {
-      savePattern({ id: pattern.id, mode: 'parts' })
-      setWork((prev) => ({ ...prev, [pattern.id]: { ...prev[pattern.id], partMapping: look.mapping.slice(1), partShading: look.shading } }))
+      // put the photo's parts back the way they were when this look was saved
+      const piece = pieceOf(look)
+      const saved = piece ? await loadLookParts(piece).catch(() => null) : null
+      savePattern(saved ? { id: pattern.id, mode: 'parts', mask: saved.mask, parts: saved.parts, pieceId: saved.id } : { id: pattern.id, mode: 'parts' })
+      setWork((prev) => ({ ...prev, [pattern.id]: { ...prev[pattern.id], partMapping: look.mapping.slice(1), partShading: look.shading, eyeChoice: look.eye ?? null } }))
     } else {
       savePattern({ id: pattern.id, mode: 'color', palette: look.palette })
       setWork((prev) => ({ ...prev, [pattern.id]: { ...prev[pattern.id], mapping: look.mapping, shading: look.shading } }))
@@ -105,16 +108,22 @@ export default function App() {
     window.location.hash = '#/picture'
   }
 
-  const page = PAGES.some(([p]) => p === route) ? route : ''
+  const [section, sub] = route.split('/') // #/looks/<piece> opens one saved pattern
+  const page = PAGES.some(([p]) => p === section) ? section : '' // old links (#/yarn) land on your yarn
+
+  // Leaving the picture tool puts a saved picture away (it lives on the Saved page), so it doesn't come back there
+  useEffect(() => {
+    if (page !== 'picture' && current && looks.some((l) => l.patternId === current)) setCurrent(null)
+  }, [page]) // eslint-disable-line react-hooks/exhaustive-deps
 
   return (
     <div className="flex min-h-dvh flex-col">
-      <header className="sticky top-0 z-20 border-b border-line bg-page/90 backdrop-blur">
+      <header className="sticky top-0 z-20 border-b-2 border-dashed border-accent/25 bg-card/90 backdrop-blur">
         <nav className="mx-auto flex max-w-6xl flex-wrap items-center gap-x-5 gap-y-2 px-4 py-3">
-          <a href="#/" className="mr-auto flex items-center gap-2 font-display text-2xl font-bold"><span aria-hidden>🧶</span> Yarn Preview</a>
+          <a href="#/" className="mr-auto flex items-center gap-2 font-display text-2xl font-bold"><span aria-hidden className="text-3xl">🧶</span> Yarn Preview <span className="hidden font-hand text-xl font-medium text-accent sm:inline">see it before you stitch it</span></a>
           {PAGES.map(([path, label]) => (
-            <a key={path} href={`#/${path}`} className={`text-sm font-medium transition hover:text-accent ${page === path ? 'text-accent' : 'text-muted'}`}>
-              {label}{path === 'looks' && looks.length + savedDesigns.length > 0 && <span className="ml-1 rounded-full bg-accent-soft px-1.5 text-xs text-accent">{looks.length + savedDesigns.length}</span>}
+            <a key={path} href={`#/${path}`} className={`font-hand text-2xl transition hover:text-accent ${page === path ? 'stitch-under text-accent' : 'text-muted'}`}>
+              {label}{path === 'looks' && looks.length > 0 && <span className="ml-1 rounded-full bg-accent-soft px-1.5 align-middle font-body text-xs text-accent">{new Set(looks.map((l) => pieceOf(l) ?? l.id)).size}</span>}
             </a>
           ))}
         </nav>
@@ -123,16 +132,13 @@ export default function App() {
       <main className="mx-auto w-full max-w-6xl flex-1 px-4 pb-16 pt-6">
         {storageProblem && <p className="mb-4 rounded-2xl bg-accent-soft px-4 py-3 text-sm">This browser isn&apos;t letting the site save pictures (a private window does this). Things will work, but patterns won&apos;t be here next time.</p>}
         {!loaded ? <p className="py-20 text-center text-muted">Loading…</p>
-          : page === 'yarn' ? <Stash yarns={yarns} setYarns={setYarns} yarnPhotos={yarnPhotos} setYarnPhoto={setYarnPhoto} />
-            : page === 'looks' ? <Looks looks={looks} setLooks={setLooks} patterns={patterns} yarns={yarns} openLook={openLook}
-              savedDesigns={savedDesigns} setSavedDesigns={setSavedDesigns} eyes={eyes} openDesign={openDesign} />
-              : page === 'picture' ? <Preview patterns={patterns} savePattern={savePattern} removePattern={removePattern} yarns={yarns}
-                current={current} setCurrent={setCurrent} work={work} setWork={setWork} addLook={(l) => setLooks((prev) => [l, ...prev])} />
-                : <PatternBook current={book} setCurrent={setBook} designs={designs} setDesigns={setDesigns} yarns={yarns} yarnPhotos={yarnPhotos}
-                  eyes={eyes} setEyes={setEyes} addDesign={(f) => setSavedDesigns((prev) => [f, ...prev])} />}
+          : page === 'looks' ? <Looks looks={looks} setLooks={setLooks} patterns={patterns} yarns={yarns} eyes={eyes} openLook={openLook} open={sub ?? null} />
+            : page === 'picture' ? <Preview patterns={patterns} savePattern={savePattern} removePattern={removePattern} yarns={yarns} yarnPhotos={yarnPhotos} eyes={eyes}
+              current={current} setCurrent={setCurrent} work={work} setWork={setWork} looks={looks} addLook={(l) => setLooks((prev) => [l, ...prev])} />
+              : <Stash yarns={yarns} setYarns={setYarns} yarnPhotos={yarnPhotos} setYarnPhoto={setYarnPhoto} />}
       </main>
 
-      <footer className="border-t border-line py-5 text-center text-xs text-muted">Everything stays in this browser. Nothing is uploaded anywhere.</footer>
+      <footer className="border-t-2 border-dashed border-accent/20 py-5 text-center font-hand text-lg text-muted">Everything stays in this browser. Nothing is uploaded anywhere. 🧵</footer>
     </div>
   )
 }

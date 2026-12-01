@@ -5,7 +5,7 @@ import { colorDistance, swatchBackground } from '../color'
 
 export function Button({ variant = 'solid', className = '', ...props }) {
   const look = {
-    solid: 'bg-accent text-white hover:brightness-110',
+    solid: 'bg-accent text-white shadow-sm outline-1 -outline-offset-4 outline-dashed outline-white/45 hover:brightness-110',
     outline: 'border border-line bg-card hover:border-accent hover:text-accent',
     quiet: 'text-muted hover:text-accent',
   }[variant]
@@ -13,7 +13,7 @@ export function Button({ variant = 'solid', className = '', ...props }) {
 }
 
 export function Card({ className = '', ...props }) {
-  return <div className={`rounded-2xl border border-line bg-card p-4 shadow-sm ${className}`} {...props} />
+  return <div className={`stitched rounded-2xl border border-line bg-card p-4 shadow-[0_2px_10px_rgba(90,60,30,0.08)] ${className}`} {...props} />
 }
 
 // A little piece of the yarn: solid, multicolor, striped, ombre, with sparkle if it has it

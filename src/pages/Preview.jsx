@@ -3,8 +3,10 @@ import {
   PART_COLORS, brushDab, closestYarns, colorDistance, findColors, getPixels, labelPixels, magicWand,
   paint, partColors, shares, showParts, shrinkImage,
 } from '../color'
-import { uid } from '../store'
-import { Button, Card, Swatch, YarnPicker } from '../components/ui'
+import { loadLookParts, pieceOf, storeLookParts, uid } from '../store'
+import { drawEyes, findEyes } from '../eyes'
+import EyeIcon from '../components/EyeIcon'
+import { Button, Card, Modal, Swatch, YarnPicker } from '../components/ui'
 
 // The main page: add a pattern picture, then choose a yarn for each color (charts) or each part (photos)
 // and see it repainted.
@@ -13,8 +15,12 @@ import { Button, Card, Swatch, YarnPicker } from '../components/ui'
 //   'color'  the site finds the picture's main colors; you pick a yarn for each (best for charts)
 //   'parts'  you paint the parts yourself (belly, top, ...) with a magic wand or brush; you pick a yarn
 //            for each part (best for photos, where shadows and the background make colors unreliable)
-export default function Preview({ patterns, savePattern, removePattern, yarns, current, setCurrent, work, setWork, addLook }) {
-  const pattern = patterns.find((p) => p.id === current) ?? patterns.at(-1) ?? null
+export default function Preview({ patterns, savePattern, removePattern, yarns, yarnPhotos = {}, eyes, current, setCurrent, work, setWork, looks, addLook }) {
+  // Pictures you've saved live on the Saved page: they're only here while you have one open from there
+  const savedIds = useMemo(() => new Set(looks.map((l) => l.patternId)), [looks])
+  const working = patterns.filter((p) => !savedIds.has(p.id))
+  const pattern = patterns.find((p) => p.id === current) ?? working.at(-1) ?? null
+  const isSaved = Boolean(pattern && savedIds.has(pattern.id))
   const [image, setImage] = useState(null) // { url, data }: the open pattern's pixels
   const [busy, setBusy] = useState('')
   const [error, setError] = useState('')
@@ -22,7 +28,9 @@ export default function Preview({ patterns, savePattern, removePattern, yarns, c
   const [picking, setPicking] = useState(null) // which color/part the yarn picker is open for
   const [hover, setHover] = useState(null) // color/part being pointed at (it gets spotlighted)
   const [dragging, setDragging] = useState(false)
+  const [pickingEye, setPickingEye] = useState(false)
   const [lookName, setLookName] = useState(null) // null = not saving; text = the name being typed
+  const [saveTo, setSaveTo] = useState(null) // the saved piece these colors go under, when the parts haven't been repainted since
   const [notice, setNotice] = useState('')
   // painting parts
   const [mask, setMask] = useState(null) // { id, data }: which part each pixel belongs to
@@ -70,7 +78,10 @@ export default function Preview({ patterns, savePattern, removePattern, yarns, c
 
   // "By part": label 0 is "not painted"; part i is label i + 1
   const partPalette = useMemo(() => (maskReady && isParts ? partColors(image.data, mask.data, parts.length) : []), [maskReady, isParts, image, mask, parts.length])
-  const partMapping = parts.map((_, i) => (yarnsById[setup.partMapping?.[i]] ? setup.partMapping[i] : null))
+  // the Eyes part is never given a yarn: the eyes stay as they are in the photo
+  const partMapping = parts.map((p, i) => (!p.eyes && yarnsById[setup.partMapping?.[i]] ? setup.partMapping[i] : null))
+  const eyesLabel = parts.findIndex((p) => p.eyes) + 1 // 0 = no Eyes part
+  const eyeChoice = (eyesLabel && eyes.find((e) => e.id === setup.eyeChoice)) || null // null = the eyes in the photo
 
   // Whichever mode is on: colors (or part averages), each pixel's label, and the yarn for each label
   const activePalette = isParts ? partPalette : palette
@@ -100,9 +111,11 @@ export default function Preview({ patterns, savePattern, removePattern, yarns, c
     if (view === 'original') out = image.data
     else if (isParts && view === 'parts') out = showParts(image.data, mask.data, highlight ?? activePart)
     else out = paint(image.data, activePalette, activeLabels, activeMapping, yarnsById, { shading, highlight })
-    canvas.getContext('2d').putImageData(out, 0, 0)
+    const ctx = canvas.getContext('2d')
+    ctx.putImageData(out, 0, 0)
+    if (view === 'yarn' && isParts && highlight === null) drawEyes(ctx, mask.data, image.data.width, image.data.height, eyesLabel, eyeChoice)
   }
-  useEffect(() => drawRef.current(), [ready, activeLabels, activePalette, mappingKey, yarnsById, shading, highlight, view, isParts, activePart])
+  useEffect(() => drawRef.current(), [ready, activeLabels, activePalette, mappingKey, yarnsById, shading, highlight, view, isParts, activePart, eyeChoice])
   const redrawSoon = () => {
     if (!frameRef.current) frameRef.current = requestAnimationFrame(() => { frameRef.current = 0; drawRef.current() })
   }
@@ -127,6 +140,11 @@ export default function Preview({ patterns, savePattern, removePattern, yarns, c
     } finally {
       setBusy('')
     }
+  }
+
+  // Put a saved picture away (it stays on the Saved page)
+  function close() {
+    setCurrent(working.at(-1)?.id ?? null)
   }
 
   // Ctrl+V a screenshot anywhere; Ctrl+Z undoes the last paint
@@ -191,10 +209,10 @@ export default function Preview({ patterns, savePattern, removePattern, yarns, c
     e.preventDefault()
     keepForUndo()
     const [x, y] = pointAt(e)
-    if (tool === 'wand') { magicWand(image.data, mask.data, x, y, tolerance, activePart); commitMask(); return }
+    if (tool === 'wand') { magicWand(image.data, mask.data, x, y, tolerance, activePart, eyesLabel); commitMask(); return }
     e.currentTarget.setPointerCapture(e.pointerId)
     strokeRef.current = [x, y]
-    brushDab(mask.data, image.data.width, image.data.height, x, y, brush, tool === 'eraser' ? 0 : activePart)
+    brushDab(mask.data, image.data.width, image.data.height, x, y, brush, tool === 'eraser' ? 0 : activePart, eyesLabel)
     redrawSoon()
   }
   function onPointerMove(e) {
@@ -203,7 +221,7 @@ export default function Preview({ patterns, savePattern, removePattern, yarns, c
     const [lx, ly] = strokeRef.current
     const steps = Math.max(1, Math.ceil(Math.hypot(x - lx, y - ly) / Math.max(1, brush / 2)))
     for (let s = 1; s <= steps; s++) {
-      brushDab(mask.data, image.data.width, image.data.height, lx + ((x - lx) * s) / steps, ly + ((y - ly) * s) / steps, brush, tool === 'eraser' ? 0 : activePart)
+      brushDab(mask.data, image.data.width, image.data.height, lx + ((x - lx) * s) / steps, ly + ((y - ly) * s) / steps, brush, tool === 'eraser' ? 0 : activePart, eyesLabel)
     }
     strokeRef.current = [x, y]
     redrawSoon()
@@ -212,6 +230,29 @@ export default function Preview({ patterns, savePattern, removePattern, yarns, c
     if (!strokeRef.current) return
     strokeRef.current = null
     commitMask()
+  }
+  // Find the safety eyes and put them in an Eyes part, which keeps them as they are (no yarn) and which the
+  // other parts can't paint over. Fix a missed one with the wand or brush on the Eyes part.
+  function detectEyes() {
+    if (!maskReady) return
+    const eyes = findEyes(image.data)
+    if (!eyes.length) {
+      setNotice('No eyes found. Add a part called Eyes and click each eye with the wand instead.')
+      setTimeout(() => setNotice(''), 5000)
+      return
+    }
+    keepForUndo()
+    let label = eyesLabel
+    if (!label) {
+      label = parts.length + 1
+      savePattern({ id: pattern.id, parts: [...parts, { name: 'Eyes', eyes: true }] })
+    }
+    for (const e of eyes) for (const i of e.pixels) mask.data[i] = label
+    commitMask()
+    setActivePart(label)
+    if (view === 'original') setView('parts')
+    setNotice(`Found ${eyes.length} ${eyes.length === 1 ? 'eye' : 'eyes'}. They stay as they are. Missed one? Use the wand or brush on Eyes.`)
+    setTimeout(() => setNotice(''), 6000)
   }
   function addPart() {
     savePattern({ id: pattern.id, parts: [...parts, { name: `Part ${parts.length + 1}` }] })
@@ -256,6 +297,7 @@ export default function Preview({ patterns, savePattern, removePattern, yarns, c
     small.width = image.data.width
     small.height = image.data.height
     small.getContext('2d').putImageData(paint(image.data, activePalette, activeLabels, activeMapping, yarnsById, { shading }), 0, 0)
+    if (isParts) drawEyes(small.getContext('2d'), mask.data, small.width, small.height, eyesLabel, eyeChoice)
     const scale = Math.max(1, Math.ceil(1400 / Math.max(small.width, small.height)))
     const big = document.createElement('canvas')
     big.width = small.width * scale
@@ -272,11 +314,39 @@ export default function Preview({ patterns, savePattern, removePattern, yarns, c
     })
   }
 
+  // Saving a painted photo: if its parts are exactly as last saved, these colors join that piece; otherwise the
+  // parts are saved as a new piece (so repainting never changes what you saved before)
+  async function startSave() {
+    setSaveTo(null)
+    setLookName('')
+    if (!isParts || !maskReady || !pattern.pieceId) return
+    const piece = await loadLookParts(pattern.pieceId).catch(() => null)
+    const same = piece && piece.mask.length === mask.data.length && piece.parts.length === parts.length && piece.mask.every((v, i) => v === mask.data[i])
+    if (same) setSaveTo({ ...piece, name: piece.name ?? looks.find((l) => pieceOf(l) === piece.id)?.name ?? pattern.name })
+  }
+  const optionsInPiece = saveTo ? looks.filter((l) => pieceOf(l) === saveTo.id && !l.base).length : 0
+
   function saveLook(e) {
     e.preventDefault()
-    addLook({ id: uid(), name: lookName.trim() || `${pattern.name} look`, patternId: pattern.id, mode: isParts ? 'parts' : 'color', palette: isParts ? null : palette, mapping: activeMapping, shading, created: Date.now() })
+    const typed = lookName.trim()
+    const look = { id: uid(), patternId: pattern.id, mode: isParts ? 'parts' : 'color', palette: isParts ? null : palette, mapping: activeMapping, shading, eye: eyeChoice?.id ?? null, created: Date.now() }
+    if (isParts && maskReady) {
+      if (saveTo) {
+        Object.assign(look, { pieceId: saveTo.id, pieceName: saveTo.name, name: typed || `Option ${optionsInPiece + 1}` })
+      } else {
+        const piece = { id: uid(), name: typed || pattern.name, mask: new Uint8Array(mask.data), parts }
+        storeLookParts(piece).catch(() => {})
+        savePattern({ id: pattern.id, pieceId: piece.id })
+        // the first save only marks where each part is: it holds the piece, and isn't one of its color options
+        Object.assign(look, { pieceId: piece.id, pieceName: piece.name, name: 'Parts', base: true })
+      }
+    } else {
+      look.name = typed || `${pattern.name} look`
+    }
+    addLook(look)
     setLookName(null)
-    setNotice('Saved! Find it under Saved looks.')
+    setNotice(look.base ? `Saved where each part of ${look.pieceName} is. Now pick yarn and press Save to add color options.`
+      : look.pieceId ? `Added "${look.name}" to ${look.pieceName}'s color options.` : 'Saved! Find it under Saved.')
     setTimeout(() => setNotice(''), 3000)
   }
 
@@ -318,9 +388,9 @@ export default function Preview({ patterns, savePattern, removePattern, yarns, c
     <div {...dropProps} className={dragging ? 'rounded-3xl outline-2 outline-offset-8 outline-accent outline-dashed' : ''}>
       {fileInput}
 
-      {/* Your patterns, as a row of pictures */}
+      {/* Your pictures still being worked on, as a row (saved ones live on the Saved page; the one open stays) */}
       <div className="flex gap-3 overflow-x-auto pb-2">
-        {patterns.map((p) => (
+        {patterns.filter((p) => p.id === pattern.id || !savedIds.has(p.id)).map((p) => (
           <button key={p.id} type="button" onClick={() => setCurrent(p.id)} title={p.name}
             className={`h-20 w-20 shrink-0 overflow-hidden rounded-xl border-2 bg-card ${p.id === pattern.id ? 'border-accent' : 'border-line hover:border-muted'}`}>
             <img src={p.dataUrl} alt={p.name} className="h-full w-full object-cover" />
@@ -360,16 +430,20 @@ export default function Preview({ patterns, savePattern, removePattern, yarns, c
           </Card>
           {mode && (
             <div className="mt-3 flex flex-wrap gap-2">
-              <Button onClick={() => setLookName('')}>💾 Save this look</Button>
+              <Button onClick={startSave}>{isParts && pattern.pieceId && isSaved ? '💾 Save as a new color option' : '💾 Save'}</Button>
               <Button variant="outline" onClick={download}>⬇️ Download picture</Button>
               <Button variant="outline" onClick={matchYarn}>🎯 Match to my yarn</Button>
               <Button variant="outline" onClick={surprise}>🎲 Surprise me</Button>
-              <Button variant="quiet" className="ml-auto" onClick={() => { if (confirm(`Remove "${pattern.name}"? Saved looks of it go too.`)) removePattern(pattern.id) }}>Remove pattern</Button>
+              {isSaved
+                ? <Button variant="quiet" className="ml-auto" onClick={close} title="Your saved looks stay on the Saved page">Close</Button>
+                : <Button variant="quiet" className="ml-auto" onClick={() => { if (confirm(`Remove "${pattern.name}"?`)) removePattern(pattern.id) }}>Remove pattern</Button>}
             </div>
           )}
           {lookName !== null && (
-            <form onSubmit={saveLook} className="mt-3 flex gap-2">
-              <input autoFocus value={lookName} onChange={(e) => setLookName(e.target.value)} placeholder={`${pattern.name} look`} aria-label="Name this look"
+            <form onSubmit={saveLook} className="mt-3 flex flex-wrap items-center gap-2">
+              {isParts && <span className="w-full text-sm text-muted">{saveTo ? <>Add a color option to <b className="text-ink">{saveTo.name}</b>. Name it:</> : <>What is it? This saves where each part is. Then pick yarn and save again to add color options.</>}</span>}
+              <input autoFocus value={lookName} onChange={(e) => setLookName(e.target.value)} aria-label={isParts && !saveTo ? 'Name this piece' : 'Name these colors'}
+                placeholder={!isParts ? `${pattern.name} look` : saveTo ? `Option ${optionsInPiece + 1}` : pattern.name}
                 className="min-w-0 flex-1 rounded-full border border-line bg-card px-4 py-2 outline-none focus:border-accent" />
               <Button type="submit">Save</Button>
               <Button variant="quiet" onClick={() => setLookName(null)}>Cancel</Button>
@@ -441,6 +515,7 @@ export default function Preview({ patterns, savePattern, removePattern, yarns, c
                 <li>Add a part for each yarn, and name it (Belly, Top, …).</li>
                 <li>Pick a part, then click the photo with the <b>magic wand</b>, or <b>brush</b> over it. Bits that share a yarn (a tail that matches the top) just go in the same part.</li>
                 <li>Click the yarn next to each part to choose it.</li>
+                <li>Safety eyes: press <b>👁️ Find eyes</b> and they stay as they are in every color option.</li>
               </ol>
               <ul className="mt-3 space-y-2">
                 {parts.map((part, i) => (
@@ -450,12 +525,20 @@ export default function Preview({ patterns, savePattern, removePattern, yarns, c
                     <input key={part.name} defaultValue={part.name} onBlur={(e) => renamePart(i, e.target.value)} aria-label="Part name"
                       className="w-24 min-w-0 rounded-md border border-transparent bg-transparent px-1 text-sm font-medium outline-none hover:border-line focus:border-accent" />
                     <span className="w-9 text-right text-xs text-muted">{share[i + 1] ? `${Math.max(1, Math.round((share[i + 1] / (1 - share[0])) * 100))}%` : '—'}</span>
-                    <YarnButton yarn={yarnsById[partMapping[i]]} empty="Pick a yarn" onClick={(e) => { e.stopPropagation(); setPicking(i + 1) }} />
+                    {part.eyes
+                      ? <button type="button" onClick={(e) => { e.stopPropagation(); setPickingEye(true) }}
+                          className="flex min-w-0 flex-1 items-center gap-2 rounded-xl border border-line bg-card px-2 py-1 text-left text-sm hover:border-accent">
+                          <EyeIcon eye={eyeChoice} size={28} /><span className="truncate">{eyeChoice ? eyeChoice.name : 'As in the photo'}</span>
+                        </button>
+                      : <YarnButton yarn={yarnsById[partMapping[i]]} empty="Pick a yarn" onClick={(e) => { e.stopPropagation(); setPicking(i + 1) }} />}
                     <button type="button" onClick={(e) => { e.stopPropagation(); removePart(i) }} className="px-1 text-muted hover:text-accent" aria-label={`Remove ${part.name}`}>✕</button>
                   </li>
                 ))}
               </ul>
-              <Button variant="outline" className="mt-2 w-full" onClick={addPart} disabled={parts.length >= 12}>+ Add a part</Button>
+              <div className="mt-2 flex gap-2">
+                <Button variant="outline" className="flex-1" onClick={addPart} disabled={parts.length >= 12}>+ Add a part</Button>
+                <Button variant="outline" className="flex-1" onClick={detectEyes} disabled={!maskReady || (!eyesLabel && parts.length >= 12)}>👁️ Find eyes</Button>
+              </div>
 
               <div className="mt-4 flex rounded-full border border-line bg-page p-1 text-sm">
                 {[['wand', '🪄 Wand'], ['brush', '🖌️ Brush'], ['eraser', '🧽 Eraser']].map(([t, label]) => (
@@ -498,10 +581,26 @@ export default function Preview({ patterns, savePattern, removePattern, yarns, c
       </div>
 
       {picking !== null && (
-        <YarnPicker yarns={yarns} target={activePalette[picking] ?? '#cccccc'} current={activeMapping[picking] ?? null}
+        <YarnPicker yarns={yarns} photos={yarnPhotos} target={activePalette[picking] ?? '#cccccc'} current={activeMapping[picking] ?? null}
           allowLeave={!isParts}
           onClose={() => setPicking(null)}
           onPick={(id) => { setYarn(picking, id); setPicking(null) }} />
+      )}
+      {pickingEye && (
+        <Modal title="Eyes" onClose={() => setPickingEye(false)}>
+          <p className="-mt-2 mb-3 text-sm text-muted">Your safety eyes. The one you pick goes over every eye in the picture.</p>
+          <div className="grid grid-cols-3 gap-2 sm:grid-cols-4">
+            {[null, ...eyes].map((eye) => (
+              <button key={eye?.id ?? 'photo'} type="button" onClick={() => { update({ eyeChoice: eye?.id ?? null }); setPickingEye(false) }}
+                title={eye?.few ? `${eye.name} (only a few)` : eye?.name ?? 'The eyes in the photo'}
+                className={`flex flex-col items-center gap-1 rounded-xl border-2 p-2 text-xs ${(eyeChoice?.id ?? null) === (eye?.id ?? null) ? 'border-accent bg-accent-soft' : 'border-line hover:border-muted'}`}>
+                <span className="flex h-9 items-center"><EyeIcon eye={eye} size={36} /></span>
+                <span className="w-full truncate text-center leading-tight">{eye ? eye.name : 'As in the photo'}</span>
+                {eye?.few && <span className="-mt-0.5 text-[10px] text-accent">only a few</span>}
+              </button>
+            ))}
+          </div>
+        </Modal>
       )}
     </div>
   )

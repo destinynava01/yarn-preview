@@ -20,16 +20,20 @@ export function useStored(key, initial) {
   return [value, setValue]
 }
 
-// IndexedDB: two shelves
+// IndexedDB: three shelves
 //   patterns     { id, name, dataUrl, palette, mode, parts, mask, created }
 //   yarnPhotos   { id: the yarn's id, dataUrl }
+//   lookParts    { id, name, mask, parts }: a "piece", a painted photo's parts as they were when you saved it.
+//                Every set of colors you save for it (a look with this pieceId) shares them, and painting the photo
+//                again later doesn't change them.
 function openDb() {
   return new Promise((resolve, reject) => {
-    const req = indexedDB.open('yarn-preview', 2)
+    const req = indexedDB.open('yarn-preview', 3)
     req.onupgradeneeded = () => {
       const db = req.result
       if (!db.objectStoreNames.contains('patterns')) db.createObjectStore('patterns', { keyPath: 'id' })
       if (!db.objectStoreNames.contains('yarnPhotos')) db.createObjectStore('yarnPhotos', { keyPath: 'id' })
+      if (!db.objectStoreNames.contains('lookParts')) db.createObjectStore('lookParts', { keyPath: 'id' })
     }
     req.onsuccess = () => resolve(req.result)
     req.onerror = () => reject(req.error)
@@ -53,6 +57,13 @@ export const forgetPattern = (id) => run('patterns', 'readwrite', (s) => s.delet
 export const loadYarnPhotos = () => run('yarnPhotos', 'readonly', (s) => s.getAll())
 export const storeYarnPhoto = (id, dataUrl) => run('yarnPhotos', 'readwrite', (s) => s.put({ id, dataUrl }))
 export const forgetYarnPhoto = (id) => run('yarnPhotos', 'readwrite', (s) => s.delete(id))
+
+// The piece a saved look belongs to (looks saved just before pieces existed kept their parts under their own id)
+export const pieceOf = (look) => look.pieceId ?? (look.ownParts ? look.id : null)
+
+export const loadLookParts = (id) => run('lookParts', 'readonly', (s) => s.get(id))
+export const storeLookParts = (p) => run('lookParts', 'readwrite', (s) => s.put(p))
+export const forgetLookParts = (id) => run('lookParts', 'readwrite', (s) => s.delete(id))
 
 // A picture file → a small JPEG or PNG data URL. `square` crops the middle square (for eye photos).
 export function shrinkPhoto(file, max = 360, { square = false, type = 'image/jpeg' } = {}) {

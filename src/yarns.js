@@ -1,12 +1,13 @@
 // Your yarn, as the site first loads it. After the first visit, the site keeps your edits in the browser.
 //
-// Colors were measured from the store's photo of each skein (hobbylobby.com). Six yarns weren't on the
+// Colors were measured from the store's photo of each skein (hobbylobby.com). Four yarns weren't on the
 // store's site, so their colors are still guesses from the name (the ones made with g(...) below).
 //
 // Each yarn:
 //   colors   one color for solid yarn, several for multicolor yarn (hex codes, #RRGGBB)
 //   style    'solid' | 'variegated' (short color changes) | 'stripe' (self-striping) | 'ombre' (slow fade)
 //            | 'speckle' (one main color with flecks of the others)
+//            | 'stonewash' (one color, softly mottled lighter and darker)
 //   sparkle  true for the sparkle (metallic) yarns
 //   link     the yarn's page at the store
 //   guessed  true while the colors are estimates; editing a yarn's colors clears it
@@ -29,7 +30,7 @@ const g = make(true) // guessed from the name
 export const STARTER_YARNS = [
   y('Aqua sparkle', '#96c7c5', 'solid', true, 'https://www.hobbylobby.com/yarn-needle-art/yarn-tools/yarn/762-aqua-sparkle---metallic-i-love-this-yarn/p/80844458'),
   y('Be still', ['#bbcdca', '#9db5b2', '#d9e8e5'], 'variegated', false, 'https://www.hobbylobby.com/yarn-needle-art/yarn-tools/yarn/print-i-love-this-yarn/p/80880693'),
-  g('Berry', '#8e2453'),
+  y('Berry', ['#7c053b', '#62022c', '#9c1150'], 'stonewash', false, 'https://www.hobbylobby.com/yarn-needle-art/yarn-tools/yarn/05-berry---stonewash-print-i-love-this-yarn/p/80784810'),
   y('Black', '#181819', 'solid', false, 'https://www.hobbylobby.com/yarn-needle-art/yarn-tools/yarn/30-black---i-love-this-yarn/p/35684'),
   y('Blush sparkle', '#f6c1aa', 'solid', true, 'https://www.hobbylobby.com/yarn-needle-art/yarn-tools/yarn/758-blush-sparkle---metallic-i-love-this-yarn/p/80844455'),
   y('Brighton road', ['#be8469', '#a75f4c', '#d9ab87', '#787480'], 'variegated', false, 'https://www.hobbylobby.com/yarn-needle-art/yarn-tools/yarn/print-i-love-this-yarn/p/80896134'),
@@ -67,7 +68,7 @@ export const STARTER_YARNS = [
   y('Orchid', '#d6c3e6', 'solid', false, 'https://www.hobbylobby.com/yarn-needle-art/yarn-tools/yarn/290-orchid---i-love-this-yarn/p/35942'),
   y('Paint party', ['#9d8a9b', '#756187', '#3589b1', '#a7accf', '#dfddec'], 'variegated', false, 'https://www.hobbylobby.com/yarn-needle-art/yarn-tools/yarn/print-i-love-this-yarn/p/67931'),
   y('Pink', '#f28cae', 'solid', false, 'https://www.hobbylobby.com/yarn-needle-art/yarn-tools/yarn/pink-i-love-this-yarn/p/35879'),
-  g('Pinkytoes', ['#f7b6c8', '#fdf3f6', '#f28aa8'], 'variegated'),
+  y('Pinkytoes', '#e798ae', 'solid', true, 'https://www.hobbylobby.com/yarn-needle-art/yarn-tools/yarn/750-pinky-toes---metallic-i-love-this-yarn/p/37038'),
   y('Pink neon', '#e1054b', 'solid', false, 'https://www.hobbylobby.com/yarn-needle-art/yarn-tools/yarn/950-pink-neon---i-love-this-yarn/p/96083'),
   y('Poolside siesta', ['#07283d', '#196a7c', '#3c9da7'], 'variegated', false, 'https://www.hobbylobby.com/yarn-needle-art/yarn-tools/yarn/print-i-love-this-yarn/p/80844448'),
   y('Purple', '#321b36', 'solid', false, 'https://www.hobbylobby.com/yarn-needle-art/yarn-tools/yarn/293-purple---i-love-this-yarn/p/36656'),
