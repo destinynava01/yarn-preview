@@ -3,11 +3,12 @@ import { Button, Card, Modal, Swatch } from '../components/ui'
 import MaterialIcon from '../components/MaterialIcon'
 import { asEye, findMaterial, materialRef } from '../materials'
 import { forgetFile, keepFile, uid, useFileUrl } from '../store'
+import { money } from '../makes'
 
 // My makes: an inventory of the things you've made (photos, how many you have, the yarn and materials in them),
 // and your pattern library (PDFs, and video or web patterns), so each make can point at the pattern it's from.
 //
-// A make:    { id, name, qty (how many you have on hand), photoIds: [file ids], patternId, yarnIds: [],
+// A make:    { id, name, price (dollars), qty (how many you have on hand), photoIds: [file ids], patternId, yarnIds: [],
 //              materials: [{ ref ('eye:<id>' or 'mat:<id>'), qty }], notes, made ('2026-11-30'), created }
 // A pattern: { id, name, designer, kind: 'pdf' | 'link', fileId (the PDF), url (a video or web page), notes, created }
 export default function Makes({ makes, setMakes, library, setLibrary, yarns, eyes, materials }) {
@@ -20,6 +21,7 @@ export default function Makes({ makes, setMakes, library, setLibrary, yarns, eye
   const shownMakes = makes.filter((m) => has(`${m.name} ${m.notes ?? ''} ${library.find((p) => p.id === m.patternId)?.name ?? ''}`))
   const shownPatterns = library.filter((p) => has(`${p.name} ${p.designer ?? ''} ${p.notes ?? ''}`))
   const onHand = makes.reduce((t, m) => t + (m.qty ?? 0), 0)
+  const worth = makes.reduce((t, m) => t + (m.qty ?? 0) * (Number(m.price) || 0), 0) // what everything on hand sells for
 
   function saveMake(make) {
     setMakes((prev) => (prev.some((m) => m.id === make.id) ? prev.map((m) => (m.id === make.id ? make : m)) : [make, ...prev]))
@@ -51,7 +53,7 @@ export default function Makes({ makes, setMakes, library, setLibrary, yarns, eye
       <header className="fade-up flex flex-wrap items-end justify-between gap-4">
         <div>
           <h1 className="font-display text-4xl font-bold">My makes</h1>
-          <p className="mt-1 text-muted">{makes.length} things made · {onHand} on hand · {library.length} patterns</p>
+          <p className="mt-1 text-muted">{makes.length} things made · {onHand} on hand{worth ? ` (${money(worth)} if they all sell)` : ''} · {library.length} patterns</p>
         </div>
         <div className="flex flex-wrap gap-2">
           <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search" aria-label="Search your makes and patterns"
@@ -126,6 +128,9 @@ function MakeCard({ make, tilt, pattern, yarnsById, eyes, materials, onEdit, onQ
         <button type="button" onClick={onEdit} className="block aspect-square w-full overflow-hidden bg-page" aria-label={`Edit ${make.name}`}>
           {photo ? <img src={photo} alt={make.name} className="h-full w-full object-cover" /> : <span className="flex h-full items-center justify-center text-5xl">🧶</span>}
         </button>
+        {make.price != null && make.price !== '' && (
+          <span className="absolute right-1 top-5 rotate-6 rounded-sm border border-[#d9c7ab] bg-[#fffaf2] px-2 py-0.5 font-hand text-xl leading-none text-accent shadow-sm">{money(make.price)}</span>
+        )}
         <button type="button" onClick={onEdit} className="mt-2 block truncate text-left font-hand text-2xl leading-none hover:text-accent">{make.name}</button>
         <div className="mt-1 flex items-center gap-2 text-xs">
           <button type="button" onClick={() => onQty((make.qty ?? 1) - 1)} className="h-5 w-5 rounded-full border border-line leading-none hover:border-accent" aria-label={`One less ${make.name}`}>−</button>
@@ -198,9 +203,16 @@ function MakeEditor({ make, isNew, library, yarns, yarnsById, eyes, materials, o
             <input type="file" accept="image/*" multiple className="hidden" onChange={(e) => { addPhotos([...e.target.files]); e.target.value = '' }} />
           </label>
         </div>
-        <div className="grid gap-4 sm:grid-cols-[1fr_auto_auto]">
+        <div className="grid gap-4 sm:grid-cols-[1fr_auto_auto_auto]">
           <label className="block text-sm font-medium">Name
             <input autoFocus={isNew} required value={draft.name} onChange={(e) => set({ name: e.target.value })} placeholder="Berry fish clip" className={field} />
+          </label>
+          <label className="block text-sm font-medium">Price
+            <span className="relative mt-1 block">
+              <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted">$</span>
+              <input type="number" min="0" step="0.5" value={draft.price ?? ''} onChange={(e) => set({ price: e.target.value === '' ? null : Math.max(0, Number(e.target.value)) })}
+                className={`${field} mt-0! w-24 pl-6`} />
+            </span>
           </label>
           <label className="block text-sm font-medium">How many on hand
             <input type="number" min="0" value={draft.qty ?? ''} onChange={(e) => set({ qty: e.target.value === '' ? null : Math.max(0, Number(e.target.value)) })} className={`${field} w-28`} />

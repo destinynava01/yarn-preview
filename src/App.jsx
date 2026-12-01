@@ -3,6 +3,7 @@ import { forgetLookParts, forgetPattern, forgetYarnPhoto, loadLookParts, loadPat
 import { STARTER_YARNS, YARN_LIST_VERSION } from './yarns'
 import { EYES_LINK, STARTER_EYES } from './eyes'
 import { MATERIAL_LIST_VERSION, STARTER_MATERIALS } from './materials'
+import { MAKE_LIST_VERSION, STARTER_MAKES } from './makes'
 import { skeinColors } from './color'
 import Preview from './pages/Preview'
 import Stash from './pages/Stash'
@@ -38,6 +39,7 @@ export default function App() {
   const [materials, setMaterials] = useStored('materials', []) // beads, pearls, marbles, hair clips, …
   const [materialListVersion, setMaterialListVersion] = useStored('material-list-version', 0) // which listed materials you've been given
   const [makes, setMakes] = useStored('makes', []) // things you've made
+  const [makeListVersion, setMakeListVersion] = useStored('make-list-version', 0) // which listed makes you've been given
   const [library, setLibrary] = useStored('pattern-library', []) // your PDF and video patterns
   const [yarnPhotos, setYarnPhotos] = useState({}) // yarn id -> your photo of it
   const [patterns, setPatterns] = useState([])
@@ -95,6 +97,24 @@ export default function App() {
     })
     setMaterialListVersion(MATERIAL_LIST_VERSION)
   }, [setMaterials]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Makes added to the list since your last visit go in My makes (unless you already have one by that name)
+  useEffect(() => {
+    setMakes((prev) => {
+      const have = (s) => prev.some((m) => m.id === s.id || m.name.trim().toLowerCase() === s.name.toLowerCase())
+      const added = STARTER_MAKES.filter((s) => s.since > makeListVersion && !have(s)).map(({ since, ...m }) => m) // eslint-disable-line no-unused-vars
+      // one you already had by that name, without a price, gets the listed price (its count stays yours)
+      let priced = false
+      const next = prev.map((m) => {
+        const s = m.price == null && STARTER_MAKES.find((x) => x.since > makeListVersion && x.name.toLowerCase() === m.name.trim().toLowerCase())
+        if (!s) return m
+        priced = true
+        return { ...m, price: s.price }
+      })
+      return added.length || priced ? [...next, ...added] : prev
+    })
+    setMakeListVersion(MAKE_LIST_VERSION)
+  }, [setMakes]) // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     loadYarnPhotos()
