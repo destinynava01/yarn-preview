@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { rgbToHex, swatchBackground, yarnColorsFromPhoto } from '../color'
 import { shrinkPhoto, uid } from '../store'
-import { STARTER_YARNS } from '../yarns'
+import { STARTER_YARNS, brandSkipped, leftOutOfSurprise } from '../yarns'
 import { BRAND_NAMES, sleeveFor } from '../brands'
 import { Button, Modal, Swatch } from '../components/ui'
 
@@ -15,7 +15,7 @@ const STYLES = [
 ]
 
 // Your yarn: every skein as a swatch. Click one to fix its colors, count or name.
-export default function Stash({ yarns, setYarns, yarnPhotos, setYarnPhoto }) {
+export default function Stash({ yarns, setYarns, yarnPhotos, setYarnPhoto, skipBrands = [], setSkipBrands = () => {} }) {
   const [search, setSearch] = useState('')
   const photoInput = useRef(null)
   const [photoFor, setPhotoFor] = useState(null) // which yarn the next chosen photo belongs to
@@ -89,6 +89,13 @@ export default function Stash({ yarns, setYarns, yarnPhotos, setYarnPhoto }) {
           })}
         </div>
       )}
+      {brand && (
+        <label className="mt-2 flex w-fit items-center gap-2 rounded-full border border-line bg-card px-3 py-1 text-sm">
+          <input type="checkbox" checked={brandSkipped(brand, skipBrands)}
+            onChange={(e) => setSkipBrands((prev) => (e.target.checked ? [...prev.filter((b) => !brandSkipped(b, [brand])), brand] : prev.filter((b) => !brandSkipped(b, [brand]))))} />
+          Leave {brand} out of {'\u{1F3B2}'} Surprise me <span className="text-xs text-muted">(you can still pick it yourself)</span>
+        </label>
+      )}
 
       {/* the yarn shelf: every yarn as its skeins (one per skein you have, up to three), with a tag on top */}
       <div className="shelf mt-5 grid auto-rows-[178px] grid-cols-[repeat(auto-fill,minmax(128px,1fr))] gap-x-3">
@@ -97,7 +104,7 @@ export default function Stash({ yarns, setYarns, yarnPhotos, setYarnPhoto }) {
             <div className="relative mb-2 w-full max-w-[124px] rounded-md border border-[#d9c7ab] bg-card px-2 pb-1 pt-2 text-center shadow-sm" style={{ rotate: `${[-2, 1.5, -0.5, 2, -1.5][i % 5]}deg` }}>
               <span className="absolute -top-1.5 left-1/2 h-3 w-3 -translate-x-1/2 rounded-full border-2 border-[#d9c7ab] bg-page" aria-hidden />
               <button type="button" onClick={() => setEditing({ ...yn })} className="block w-full truncate font-hand text-xl leading-none hover:text-accent" title={yn.name}>{yn.name}</button>
-              <span className="block truncate text-[10px] text-muted">{brands.length > 1 && !brand ? `${yn.brand} · ` : ''}{yn.guessed ? 'estimated · ' : ''}{STYLES.find((s) => s[0] === yn.style)?.[1]}{yn.sparkle ? ' · sparkle' : ''}</span>
+              <span className="block truncate text-[10px] text-muted">{brands.length > 1 && !brand ? `${yn.brand} · ` : ''}{yn.guessed ? 'estimated · ' : ''}{STYLES.find((s) => s[0] === yn.style)?.[1]}{yn.sparkle ? ' · sparkle' : ''}{leftOutOfSurprise(yn, skipBrands) ? ' · not in \u{1F3B2}' : ''}</span>
               <div className="mt-0.5 flex items-center justify-between text-xs">
                 <button type="button" onClick={() => setQty(yn.id, Math.max(0, (yn.qty ?? 1) - 1))} className="h-5 w-5 rounded-full border border-line leading-none hover:border-accent" aria-label={`One less ${yn.name}`}>−</button>
                 <span className="text-muted">{yn.qty === null ? 'how many?' : yn.qty === 0 ? 'out' : `×${yn.qty}`}</span>
@@ -121,7 +128,7 @@ export default function Stash({ yarns, setYarns, yarnPhotos, setYarnPhoto }) {
 
       <input ref={photoInput} type="file" accept="image/*" className="hidden" onChange={(e) => { takePhoto(e.target.files[0]); e.target.value = '' }} />
       {editing && <YarnEditor yarn={editing} isNew={!yarns.some((yn) => yn.id === editing.id)} onSave={save} onRemove={remove} onClose={() => setEditing(null)}
-        photo={yarnPhotos[editing.id]} onPhoto={(dataUrl) => setYarnPhoto(editing.id, dataUrl)} />}
+        photo={yarnPhotos[editing.id]} onPhoto={(dataUrl) => setYarnPhoto(editing.id, dataUrl)} skipBrands={skipBrands} />}
     </>
   )
 }
@@ -156,7 +163,7 @@ function SkeinStack({ yarn }) {
   )
 }
 
-function YarnEditor({ yarn, isNew, onSave, onRemove, onClose, photo, onPhoto }) {
+function YarnEditor({ yarn, isNew, onSave, onRemove, onClose, photo, onPhoto, skipBrands = [] }) {
   const [draft, setDraft] = useState(yarn)
   const [pickingFor, setPickingFor] = useState(0) // which color "Pick from a photo" sets
   const set = (changes) => setDraft((d) => ({ ...d, ...changes }))
@@ -232,6 +239,10 @@ function YarnEditor({ yarn, isNew, onSave, onRemove, onClose, photo, onPhoto }) 
           </span>
         </label>
         <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={draft.sparkle} onChange={(e) => set({ sparkle: e.target.checked })} /> ✨ Sparkle</label>
+        <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={Boolean(draft.noRandom) || brandSkipped(draft.brand, skipBrands)} disabled={brandSkipped(draft.brand, skipBrands)}
+          onChange={(e) => set({ noRandom: e.target.checked })} /> Leave it out of {'\u{1F3B2}'} Surprise me
+          {brandSkipped(draft.brand, skipBrands) && <span className="text-xs text-muted">(all {draft.brand} is left out: change that on the shelf)</span>}
+        </label>
         <label className="flex items-center gap-2 text-sm">How many skeins
           <input type="number" min="0" value={draft.qty ?? ''} onChange={(e) => set({ qty: e.target.value === '' ? null : Math.max(0, Number(e.target.value)) })}
             className="w-20 rounded-xl border border-line bg-page px-3 py-1 outline-none focus:border-accent" />

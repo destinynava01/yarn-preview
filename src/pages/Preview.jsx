@@ -5,6 +5,7 @@ import {
 } from '../color'
 import { loadLookParts, pieceOf, storeLookParts, uid } from '../store'
 import { drawEyes, findEyes } from '../eyes'
+import { leftOutOfSurprise } from '../yarns'
 import EyeIcon from '../components/EyeIcon'
 import { Button, Card, Modal, Swatch, YarnPicker } from '../components/ui'
 
@@ -15,7 +16,7 @@ import { Button, Card, Modal, Swatch, YarnPicker } from '../components/ui'
 //   'color'  the site finds the picture's main colors; you pick a yarn for each (best for charts)
 //   'parts'  you paint the parts yourself (belly, top, ...) with a magic wand or brush; you pick a yarn
 //            for each part (best for photos, where shadows and the background make colors unreliable)
-export default function Preview({ patterns, savePattern, removePattern, yarns, yarnPhotos = {}, eyes, current, setCurrent, work, setWork, looks, addLook }) {
+export default function Preview({ patterns, savePattern, removePattern, yarns, yarnPhotos = {}, eyes, skipBrands = [], current, setCurrent, work, setWork, looks, addLook }) {
   // Pictures you've saved live on the Saved page: they're only here while you have one open from there
   const savedIds = useMemo(() => new Set(looks.map((l) => l.patternId)), [looks])
   const working = patterns.filter((p) => !savedIds.has(p.id))
@@ -289,7 +290,10 @@ export default function Preview({ patterns, savePattern, removePattern, yarns, y
     setAll(found.map((id, i) => (isParts && (i === 0 || !share[i] || lockedAt(i)) ? activeMapping[i] : id)))
   }
   function surprise() {
-    const pool = yarns.filter((yn) => yn.qty !== 0).sort(() => Math.random() - 0.5)
+    // yarn you have, minus any you've left out of Surprise me (if that leaves nothing, all you have)
+    const have = yarns.filter((yn) => yn.qty !== 0)
+    const allowed = have.filter((yn) => !leftOutOfSurprise(yn, skipBrands))
+    const pool = (allowed.length ? allowed : have).sort(() => Math.random() - 0.5)
     setAll(activeMapping.map((id, i) => (lockedAt(i) ? id : isParts ? (i === 0 ? null : pool[i % pool.length].id) : id === null ? null : pool[i % pool.length].id)))
     // the eyes change too, to one you have (unless the Eyes part is locked)
     if (eyesLabel && !lockedAt(eyesLabel)) {

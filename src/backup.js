@@ -27,7 +27,7 @@ function readBytes(value) {
   return value
 }
 const withBytes = (item) => (item && typeof item === 'object' && 'mask' in item ? { ...item, mask: readBytes(item.mask) } : item)
-const KEYS = ['yarns', 'looks', 'my-eyes', 'work', 'current-pattern', 'materials', 'makes', 'pattern-library']
+const KEYS = ['yarns', 'looks', 'my-eyes', 'work', 'current-pattern', 'materials', 'makes', 'pattern-library', 'surprise-skip-brands']
 
 export async function saveBackup() {
   const local = {}
@@ -95,6 +95,11 @@ export async function loadBackup(file) {
     const extra = theirs[key].filter((t) => !mine.some((m) => m.id === t.id))
     if (count) added[count] += extra.length
     write(key, [...mine, ...extra])
+  }
+  // brands left out of Surprise me: both lists together
+  if (Array.isArray(theirs['surprise-skip-brands'])) {
+    const mine = read('surprise-skip-brands', [])
+    write('surprise-skip-brands', [...mine, ...theirs['surprise-skip-brands'].filter((b) => !mine.some((m) => m.toLowerCase() === String(b).toLowerCase()))])
   }
   // yarn picked per picture: only for pictures that don't have choices here yet
   if (theirs.work && typeof theirs.work === 'object') write('work', { ...theirs.work, ...read('work', {}) })

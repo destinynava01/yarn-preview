@@ -32,6 +32,7 @@ export default function App() {
   const route = useRoute()
   const [yarns, setYarns] = useStored('yarns', STARTER_YARNS)
   const [yarnListVersion, setYarnListVersion] = useStored('yarn-list-version', 1) // which yarns from the list you've been given
+  const [skipBrands, setSkipBrands] = useStored('surprise-skip-brands', ['Caron']) // brands Surprise me leaves out
   const [looks, setLooks] = useStored('looks', [])
   const [current, setCurrent] = useStored('current-pattern', null)
   const [work, setWork] = useStored('work', {}) // per pattern: the yarn picked for each color / part
@@ -208,9 +209,9 @@ export default function App() {
           : page === 'materials' ? <Materials eyes={eyes} setEyes={setEyes} materials={materials} setMaterials={setMaterials} />
           : page === 'makes' ? <Makes makes={makes} setMakes={setMakes} library={library} setLibrary={setLibrary} yarns={yarns} eyes={eyes} materials={materials} looks={looks} patterns={patterns} />
           : page === 'looks' ? <Looks looks={looks} setLooks={setLooks} patterns={patterns} yarns={yarns} eyes={eyes} openLook={openLook} open={sub ?? null} />
-            : page === 'picture' ? <Preview patterns={patterns} savePattern={savePattern} removePattern={removePattern} yarns={yarns} yarnPhotos={yarnPhotos} eyes={eyes}
+            : page === 'picture' ? <Preview patterns={patterns} savePattern={savePattern} removePattern={removePattern} yarns={yarns} yarnPhotos={yarnPhotos} eyes={eyes} skipBrands={skipBrands}
               current={current} setCurrent={setCurrent} work={work} setWork={setWork} looks={looks} addLook={(l) => setLooks((prev) => [l, ...prev])} />
-              : <Stash yarns={yarns} setYarns={setYarns} yarnPhotos={yarnPhotos} setYarnPhoto={setYarnPhoto} />}
+              : <Stash yarns={yarns} setYarns={setYarns} yarnPhotos={yarnPhotos} setYarnPhoto={setYarnPhoto} skipBrands={skipBrands} setSkipBrands={setSkipBrands} />}
       </main>
 
       <footer className="border-t-2 border-dashed border-accent/20 py-5 text-center text-muted">

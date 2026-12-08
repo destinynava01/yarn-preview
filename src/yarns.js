@@ -115,3 +115,9 @@ export const STARTER_YARNS = [
   cloudCakes('Orchid', ['#ecd3ec', '#c98bc9', '#8e4a96'], 'ombre', false, CLOUD_CAKES),
   cloudCakes('Rhubarb', ['#f4c6c9', '#d9606e', '#9b2236'], 'ombre', false, CLOUD_CAKES),
 ]
+
+// Yarn that Surprise me leaves out: a whole brand you've left out (like Caron, too weak for most things), or a
+// yarn you've left out yourself (noRandom). You can still pick it by hand.
+const sameBrand = (a, b) => String(a ?? '').trim().toLowerCase() === String(b ?? '').trim().toLowerCase()
+export const brandSkipped = (brand, skipBrands = []) => skipBrands.some((b) => sameBrand(b, brand))
+export const leftOutOfSurprise = (yarn, skipBrands = []) => Boolean(yarn.noRandom) || brandSkipped(yarn.brand, skipBrands)
