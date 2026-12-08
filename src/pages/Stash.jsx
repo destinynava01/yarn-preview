@@ -103,8 +103,16 @@ export default function Stash({ yarns, setYarns, yarnPhotos, setYarnPhoto, skipB
           <div key={yn.id} className="flex flex-col items-center justify-end pb-[22px]">
             <div className="relative mb-2 w-full max-w-[124px] rounded-md border border-[#d9c7ab] bg-card px-2 pb-1 pt-2 text-center shadow-sm" style={{ rotate: `${[-2, 1.5, -0.5, 2, -1.5][i % 5]}deg` }}>
               <span className="absolute -top-1.5 left-1/2 h-3 w-3 -translate-x-1/2 rounded-full border-2 border-[#d9c7ab] bg-page" aria-hidden />
+              {leftOutOfSurprise(yn, skipBrands) && (
+                // a little crossed-out die: Surprise me leaves this yarn out
+                <span className="absolute -left-2 -top-2 flex h-6 w-6 items-center justify-center overflow-hidden rounded-full bg-card text-xs shadow ring-1 ring-[#d9c7ab]"
+                  title="Not in Surprise me (you can still pick it yourself)" role="img" aria-label="Not in Surprise me">
+                  <span className="opacity-60">{'\u{1F3B2}'}</span>
+                  <span className="absolute h-0.5 w-7 rotate-45 bg-accent" aria-hidden />
+                </span>
+              )}
               <button type="button" onClick={() => setEditing({ ...yn })} className="block w-full truncate font-hand text-xl leading-none hover:text-accent" title={yn.name}>{yn.name}</button>
-              <span className="block truncate text-[10px] text-muted">{brands.length > 1 && !brand ? `${yn.brand} · ` : ''}{yn.guessed ? 'estimated · ' : ''}{STYLES.find((s) => s[0] === yn.style)?.[1]}{yn.sparkle ? ' · sparkle' : ''}{leftOutOfSurprise(yn, skipBrands) ? ' · not in \u{1F3B2}' : ''}</span>
+              <span className="block truncate text-[10px] text-muted">{brands.length > 1 && !brand ? `${yn.brand} · ` : ''}{yn.guessed ? 'estimated · ' : ''}{STYLES.find((s) => s[0] === yn.style)?.[1]}{yn.sparkle ? ' · sparkle' : ''}</span>
               <div className="mt-0.5 flex items-center justify-between text-xs">
                 <button type="button" onClick={() => setQty(yn.id, Math.max(0, (yn.qty ?? 1) - 1))} className="h-5 w-5 rounded-full border border-line leading-none hover:border-accent" aria-label={`One less ${yn.name}`}>−</button>
                 <span className="text-muted">{yn.qty === null ? 'how many?' : yn.qty === 0 ? 'out' : `×${yn.qty}`}</span>
