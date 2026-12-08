@@ -281,14 +281,31 @@ export default function Preview({ patterns, savePattern, removePattern, yarns, y
     commitMask()
   }
 
+  // a part you've locked keeps its yarn (or, for Eyes, its eye) when you shuffle
+  const lockedAt = (label) => isParts && label > 0 && Boolean(parts[label - 1]?.locked)
   function matchYarn() {
     const found = closestYarns(activePalette, yarns)
-    // in parts mode, keep the choice for "not painted" and for parts with nothing painted yet
-    setAll(found.map((id, i) => (isParts && (i === 0 || !share[i]) ? activeMapping[i] : id)))
+    // in parts mode, keep the choice for "not painted", for parts with nothing painted yet, and for locked parts
+    setAll(found.map((id, i) => (isParts && (i === 0 || !share[i] || lockedAt(i)) ? activeMapping[i] : id)))
   }
   function surprise() {
     const pool = yarns.filter((yn) => yn.qty !== 0).sort(() => Math.random() - 0.5)
-    setAll(activeMapping.map((id, i) => (isParts ? (i === 0 ? null : pool[i % pool.length].id) : id === null ? null : pool[i % pool.length].id)))
+    setAll(activeMapping.map((id, i) => (lockedAt(i) ? id : isParts ? (i === 0 ? null : pool[i % pool.length].id) : id === null ? null : pool[i % pool.length].id)))
+    // the eyes change too, to one you have (unless the Eyes part is locked)
+    if (eyesLabel && !lockedAt(eyesLabel)) {
+      const have = eyes.filter((e) => e.qty !== 0)
+      if (have.length) update({ eyeChoice: have[Math.floor(Math.random() * have.length)].id })
+    }
+  }
+  function toggleLock(i) {
+    const next = parts.map((p, k) => (k === i ? { ...p, locked: !p.locked } : p))
+    savePattern({ id: pattern.id, parts: next })
+    // a saved piece keeps its parts too, so the lock comes back when you open it from Saved
+    if (pattern.pieceId) {
+      loadLookParts(pattern.pieceId).then((piece) => {
+        if (piece?.parts?.length === next.length) storeLookParts({ ...piece, parts: piece.parts.map((p, k) => ({ ...p, locked: next[k].locked })) })
+      }).catch(() => {})
+    }
   }
 
   function download() {
@@ -515,7 +532,7 @@ export default function Preview({ patterns, savePattern, removePattern, yarns, y
                 <li>Add a part for each yarn, and name it (Belly, Top, …).</li>
                 <li>Pick a part, then click the photo with the <b>magic wand</b>, or <b>brush</b> over it. Bits that share a yarn (a tail that matches the top) just go in the same part.</li>
                 <li>Click the yarn next to each part to choose it.</li>
-                <li>Safety eyes: press <b>👁️ Find eyes</b> and they stay as they are in every color option.</li>
+                <li>Safety eyes: press <b>Find eyes</b>, then pick one of your eyes for them (or let <b>Surprise me</b> pick). Tap the lock on a part to keep its yarn or eye when you shuffle.</li>
               </ol>
               <ul className="mt-3 space-y-2">
                 {parts.map((part, i) => (
@@ -531,6 +548,10 @@ export default function Preview({ patterns, savePattern, removePattern, yarns, y
                           <EyeIcon eye={eyeChoice} size={28} /><span className="truncate">{eyeChoice ? eyeChoice.name : 'As in the photo'}</span>
                         </button>
                       : <YarnButton yarn={yarnsById[partMapping[i]]} empty="Pick a yarn" onClick={(e) => { e.stopPropagation(); setPicking(i + 1) }} />}
+                    <button type="button" onClick={(e) => { e.stopPropagation(); toggleLock(i) }}
+                      className={`px-1 ${part.locked ? 'text-accent' : 'text-muted/60 hover:text-ink'}`} aria-pressed={Boolean(part.locked)}
+                      aria-label={part.locked ? `Unlock ${part.name}` : `Lock ${part.name}`}
+                      title={part.locked ? 'Locked: Surprise me and Match to my yarn leave it alone. Click to unlock.' : 'Lock it, so Surprise me and Match to my yarn leave it alone'}>{part.locked ? '\u{1F512}' : '\u{1F513}'}</button>
                     <button type="button" onClick={(e) => { e.stopPropagation(); removePart(i) }} className="px-1 text-muted hover:text-accent" aria-label={`Remove ${part.name}`}>✕</button>
                   </li>
                 ))}
