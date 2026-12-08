@@ -91,18 +91,40 @@ export async function skeinColors(dataUrl, count = 1) {
   const part = { width: cw, height: ch, data: crop }
   const palette = findColors(part, count + 4)
   const share = shares(labelPixels(part, palette), palette.length)
+  // the background (a table, a wall): the most common color along the photo's edges
+  const edge = []
+  for (let x = 0; x < w; x++) edge.push(x, (h - 1) * w + x)
+  for (let y = 0; y < h; y++) edge.push(y * w, y * w + w - 1)
+  const middle = (ch) => { const v = edge.map((i) => data[i * 4 + ch]).sort((a, b) => a - b); return v[v.length >> 1] }
+  const background = [middle(0), middle(1), middle(2)]
   const groups = palette.map((hex, i) => {
     const c = hexToRgb(hex)
     const sat = (Math.max(...c) - Math.min(...c)) / Math.max(1, Math.max(...c))
     return { hex, share: share[i], sat, white: Math.min(...c) > 225 }
-  })
+  }).filter((g, i, all) => all.length === 1 || Math.sqrt(dist2(hexToRgb(g.hex), background)) > 40) // not the background
   const colorful = groups.filter((g) => g.sat > 0.25)
   const notWhite = groups.filter((g) => !g.white)
   const sum = (list) => list.reduce((t, g) => t + g.share, 0)
   const pool = sum(colorful) > sum(notWhite) * 0.4 ? colorful : notWhite
   const ranked = (pool.length ? pool : groups).sort((a, b) => b.share - a.share)
   // extra colors must be a real part of the skein, not a sliver (like a bit of the label)
-  return ranked.filter((g, i) => i === 0 || g.share >= ranked[0].share * 0.3).slice(0, count).map((g) => g.hex)
+  const real = (g) => g.share >= ranked[0].share * 0.12
+  const picked = ranked.filter((g, i) => i === 0 || real(g)).slice(0, count)
+  // a multicolor yarn's lighter or softer strands (cream, gray) can fall outside the colorful pool: top up from them
+  if (picked.length < count) {
+    for (const g of notWhite.sort((a, b) => b.share - a.share)) {
+      if (picked.length >= count) break
+      if (!picked.includes(g) && real(g)) picked.push(g)
+    }
+  }
+  return picked.map((g) => g.hex)
+}
+
+// A yarn's colors from your photo of its skein: as many colors as the yarn has. An ombre fades light to dark;
+// the others keep the most-used color first.
+export async function yarnColorsFromPhoto(yarn, dataUrl) {
+  const found = await skeinColors(dataUrl, Math.max(1, yarn.colors?.length ?? 1))
+  return yarn.style === 'ombre' ? [...found].sort((a, b) => lum(hexToRgb(b)) - lum(hexToRgb(a))) : found
 }
 
 export function findColors(image, k) {

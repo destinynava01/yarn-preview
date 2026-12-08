@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { rgbToHex, swatchBackground } from '../color'
+import { rgbToHex, swatchBackground, yarnColorsFromPhoto } from '../color'
 import { shrinkPhoto, uid } from '../store'
 import { STARTER_YARNS } from '../yarns'
 import { BRAND_NAMES, sleeveFor } from '../brands'
@@ -161,6 +161,17 @@ function YarnEditor({ yarn, isNew, onSave, onRemove, onClose, photo, onPhoto }) 
   const [pickingFor, setPickingFor] = useState(0) // which color "Pick from a photo" sets
   const set = (changes) => setDraft((d) => ({ ...d, ...changes }))
   const setColor = (i, hex) => set({ colors: draft.colors.map((c, k) => (k === i ? hex : c)), guessed: false })
+  // still the list's colors (guessed, or from the store's photo), not ones you set: a new photo of it sets them
+  const listColors = draft.guessed || JSON.stringify(draft.colors) === JSON.stringify(STARTER_YARNS.find((s) => s.id === draft.id)?.colors)
+  // take this yarn's colors from your photo of it (as many colors as it has); shown here, kept when you save
+  const [measuring, setMeasuring] = useState(false)
+  async function fromPhoto(dataUrl) {
+    setMeasuring(true)
+    try {
+      const colors = await yarnColorsFromPhoto(draft, dataUrl)
+      if (colors.length) set({ colors, guessed: false })
+    } catch { /* leave the colors as they are */ } finally { setMeasuring(false) }
+  }
 
   return (
     <Modal title={isNew ? 'Add a yarn' : 'Edit yarn'} onClose={onClose}>
@@ -203,7 +214,13 @@ function YarnEditor({ yarn, isNew, onSave, onRemove, onClose, photo, onPhoto }) 
               <Button variant="outline" className="py-1!" onClick={() => set({ colors: [...draft.colors, draft.colors.at(-1)] })}>+ color</Button>
             )}
           </div>
-          <PhotoPicker src={photo} onNewPhoto={onPhoto} onPick={(hex) => setColor(Math.min(pickingFor, draft.colors.length - 1), hex)}
+          {photo && (
+            <button type="button" onClick={() => fromPhoto(photo)} disabled={measuring}
+              className="mt-2 rounded-full border border-line px-3 py-1 text-sm hover:border-accent hover:text-accent disabled:opacity-50">
+              {measuring ? 'Measuring\u2026' : '\u{1F3A8} Use my photo\u2019s colors'}
+            </button>
+          )}
+          <PhotoPicker src={photo} onNewPhoto={(dataUrl) => { onPhoto(dataUrl); if (listColors) fromPhoto(dataUrl) }} onPick={(hex) => setColor(Math.min(pickingFor, draft.colors.length - 1), hex)}
             label={draft.style === 'solid' ? 'the color' : `color ${pickingFor + 1} (click a color above to switch)`} />
         </fieldset>
 

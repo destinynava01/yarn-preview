@@ -4,7 +4,7 @@ import { STARTER_YARNS, YARN_LIST_VERSION } from './yarns'
 import { EYES_LINK, STARTER_EYES } from './eyes'
 import { MATERIAL_LIST_VERSION, STARTER_MATERIALS } from './materials'
 import { MAKE_LIST_VERSION, STARTER_MAKES } from './makes'
-import { skeinColors } from './color'
+import { yarnColorsFromPhoto } from './color'
 import Preview from './pages/Preview'
 import Stash from './pages/Stash'
 import Looks from './pages/Looks'
@@ -148,17 +148,22 @@ export default function App() {
   function setYarnPhoto(id, dataUrl) {
     setYarnPhotos((prev) => { const next = { ...prev }; if (dataUrl) next[id] = dataUrl; else delete next[id]; return next })
     ;(dataUrl ? storeYarnPhoto(id, dataUrl) : forgetYarnPhoto(id)).catch(() => setStorageProblem(true))
-    // a yarn still on a color guessed from its name takes its color from your photo (measured ones are left alone)
+    // your photo sets the yarn's colors, unless you've set them yourself
     const yarn = yarns.find((yn) => yn.id === id)
-    if (dataUrl && yarn?.guessed) {
-      skeinColors(dataUrl, yarn.colors.length).then((found) => {
-        // an ombre fades light to dark; the others keep the most-used color first
-        const lum = (h) => [1, 3, 5].reduce((t, i, k) => t + parseInt(h.slice(i, i + 2), 16) * [0.3, 0.59, 0.11][k], 0)
-        const colors = yarn.style === 'ombre' ? [...found].sort((a, b) => lum(b) - lum(a)) : found
-        if (colors.length) setYarns((prev) => prev.map((yn) => (yn.id === id && yn.guessed ? { ...yn, colors, guessed: false, fromPhoto: true } : yn)))
-      }).catch(() => {})
-    }
+    if (dataUrl && yarn && untouched(yarn)) colorFromPhoto(yarn, dataUrl)
   }
+  // A yarn whose colors are still the list's (guessed from the name, or from the store's photo), not ones you set
+  const untouched = (yn) => yn.guessed || JSON.stringify(yn.colors) === JSON.stringify(STARTER_YARNS.find((s) => s.id === yn.id)?.colors)
+  function colorFromPhoto(yarn, dataUrl) {
+    yarnColorsFromPhoto(yarn, dataUrl).then((colors) => {
+      if (colors.length) setYarns((prev) => prev.map((yn) => (yn.id === yarn.id && untouched(yn) ? { ...yn, colors, guessed: false, fromPhoto: true } : yn)))
+    }).catch(() => {})
+  }
+  // Yarns that have your photo but still show the list's colors (photos added before photos set colors) take
+  // their colors from your photo
+  useEffect(() => {
+    for (const yn of yarns) if (yarnPhotos[yn.id] && !yn.fromPhoto && untouched(yn)) colorFromPhoto(yn, yarnPhotos[yn.id])
+  }, [yarnPhotos]) // eslint-disable-line react-hooks/exhaustive-deps
   async function openLook(look) {
     const pattern = patterns.find((p) => p.id === look.patternId)
     if (!pattern) return
