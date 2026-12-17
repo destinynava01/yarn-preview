@@ -32,6 +32,7 @@ export default function Preview({ patterns, savePattern, removePattern, yarns, y
   const [pickingEye, setPickingEye] = useState(false)
   const [lookName, setLookName] = useState(null) // null = not saving; text = the name being typed
   const [saveTo, setSaveTo] = useState(null) // the saved piece these colors go under, when the parts haven't been repainted since
+  const [fixable, setFixable] = useState(null) // the saved piece whose parts you've repainted: its parts can be fixed in place
   const [notice, setNotice] = useState('')
   // painting parts
   const [mask, setMask] = useState(null) // { id, data }: which part each pixel belongs to
@@ -339,13 +340,29 @@ export default function Preview({ patterns, savePattern, removePattern, yarns, y
   // parts are saved as a new piece (so repainting never changes what you saved before)
   async function startSave() {
     setSaveTo(null)
+    setFixable(null)
     setLookName('')
     if (!isParts || !maskReady || !pattern.pieceId) return
     const piece = await loadLookParts(pattern.pieceId).catch(() => null)
-    const same = piece && piece.mask.length === mask.data.length && piece.parts.length === parts.length && piece.mask.every((v, i) => v === mask.data[i])
+    if (!piece) return
+    const fits = piece.mask.length === mask.data.length && piece.parts.length === parts.length // same picture, same parts
+    const same = fits && piece.mask.every((v, i) => v === mask.data[i])
     // its name as the saves carry it (renamed on Saved), else as the parts were first saved
     const mine = looks.filter((l) => pieceOf(l) === piece.id)
-    if (same) setSaveTo({ ...piece, name: mine.find((l) => l.pieceName)?.pieceName ?? piece.name ?? mine[0]?.name ?? pattern.name })
+    const named = { ...piece, name: mine.find((l) => l.pieceName)?.pieceName ?? piece.name ?? mine[0]?.name ?? pattern.name, options: mine.filter((l) => !l.base).length }
+    if (same) setSaveTo(named)
+    else if (fits) setFixable(named) // repainted: offer to fix the saved parts instead of starting a new pattern
+  }
+  // Fix a saved piece's parts: the repainted parts replace the saved ones, so the original and every color option
+  // saved for it use them (the yarn for each part stays as it was)
+  function fixParts() {
+    const piece = { id: fixable.id, name: fixable.name, mask: new Uint8Array(mask.data), parts }
+    storeLookParts(piece).then(() => {
+      setNotice(`Fixed the parts of ${fixable.name}. ${fixable.options ? `Its ${fixable.options} color option${fixable.options === 1 ? '' : 's'} use${fixable.options === 1 ? 's' : ''} them now.` : ''}`)
+      setTimeout(() => setNotice(''), 4000)
+    }).catch(() => alert("Couldn't save the parts."))
+    setFixable(null)
+    setLookName(null)
   }
   const optionsInPiece = saveTo ? looks.filter((l) => pieceOf(l) === saveTo.id && !l.base).length : 0
 
@@ -464,12 +481,20 @@ export default function Preview({ patterns, savePattern, removePattern, yarns, y
           )}
           {lookName !== null && (
             <form onSubmit={saveLook} className="mt-3 flex flex-wrap items-center gap-2">
+              {fixable && (
+                <div className="mb-1 w-full rounded-xl border border-accent/40 bg-accent-soft/60 p-3 text-sm">
+                  <p>You&apos;ve repainted the parts since <b>{fixable.name}</b> was saved.</p>
+                  <Button className="mt-2" onClick={fixParts}>{'\u{1FA79}'} Fix the parts of {fixable.name}</Button>
+                  <p className="mt-1 text-xs text-muted">The original{fixable.options ? ` and its ${fixable.options} color option${fixable.options === 1 ? '' : 's'}` : ''} use the fixed parts; their yarn stays the same.</p>
+                  <p className="mt-3 text-xs font-medium">Or save it as a new pattern instead:</p>
+                </div>
+              )}
               {isParts && <span className="w-full text-sm text-muted">{saveTo ? <>Add a color option to <b className="text-ink">{saveTo.name}</b>. Name it:</> : <>What is it? This saves where each part is. Then pick yarn and save again to add color options.</>}</span>}
               <input autoFocus value={lookName} onChange={(e) => setLookName(e.target.value)} aria-label={isParts && !saveTo ? 'Name this piece' : 'Name these colors'}
                 placeholder={!isParts ? `${pattern.name} look` : saveTo ? `Option ${optionsInPiece + 1}` : pattern.name}
                 className="min-w-0 flex-1 rounded-full border border-line bg-card px-4 py-2 outline-none focus:border-accent" />
               <Button type="submit">Save</Button>
-              <Button variant="quiet" onClick={() => setLookName(null)}>Cancel</Button>
+              <Button variant="quiet" onClick={() => { setLookName(null); setFixable(null) }}>Cancel</Button>
             </form>
           )}
           {notice && <p className="mt-2 text-sm text-accent">{notice}</p>}
