@@ -41,7 +41,14 @@ export default function Makes({ makes, setMakes, library, setLibrary, yarns, eye
   const STATUSES = { sold: (x) => x.sold, saving: (x) => x.savingFor && !x.sold }
   const hasStatus = (m, s) => Object.values(m.photoInfo ?? {}).some(STATUSES[s])
   const statuses = [['sold', '\u{1F3F7}️ Sold'], ['saving', '\u{1F49D} Saving for someone']].filter(([s]) => makes.some((m) => hasStatus(m, s)))
-  const shownMakes = makes.filter((m) => (!makeType || makeTypes(m).includes(makeType)) && (!status || hasStatus(m, status)) && has(`${m.name} ${m.notes ?? ''} ${library.find((p) => p.id === m.patternId)?.name ?? ''} ${infoText(m)}`))
+  // and by variant: the ones you made of it (a photo's variant), or a make whose pattern is that variant
+  const [variant, setVariant] = useState('')
+  const same = (a, b) => (a ?? '').trim().toLowerCase() === (b ?? '').trim().toLowerCase()
+  const variantPattern = (m) => { const p = library.find((x) => x.id === m.patternId); return p?.variantOf ? p.name : null }
+  const allVariants = [...new Map(makes.flatMap((m) => [variantPattern(m), ...Object.values(m.photoInfo ?? {}).map((x) => x.variant)])
+    .filter((v) => v?.trim()).map((v) => [v.trim().toLowerCase(), v.trim()])).values()].sort((a, b) => a.localeCompare(b))
+  const hasVariant = (m) => same(variantPattern(m), variant) || Object.values(m.photoInfo ?? {}).some((x) => same(x.variant, variant))
+  const shownMakes = makes.filter((m) => (!makeType || makeTypes(m).includes(makeType)) && (!status || hasStatus(m, status)) && (!variant || hasVariant(m)) && has(`${m.name} ${m.notes ?? ''} ${library.find((p) => p.id === m.patternId)?.name ?? ''} ${infoText(m)}`))
   // the pattern library by family: each pattern followed by its variants, filtered by family and by kind
   const [family, setFamily] = useState(null) // a base pattern's id: it and its variants
   const [kind, setKind] = useState(null) // 'pdf' | 'video' | 'link'
@@ -130,9 +137,9 @@ export default function Makes({ makes, setMakes, library, setLibrary, yarns, eye
         </div>
       </header>
 
-      {(typesInMakes.length > 0 || statuses.length > 0) && (
+      {(typesInMakes.length > 0 || statuses.length > 0 || allVariants.length > 0) && (
         <div className="mt-5 flex flex-wrap items-center gap-2 text-sm" role="group" aria-label="Filter makes">
-          <Chip on={!makeType && !status} onClick={() => { setMakeType(null); setStatus(null) }}>All</Chip>
+          <Chip on={!makeType && !status && !variant} onClick={() => { setMakeType(null); setStatus(null); setVariant('') }}>All</Chip>
           {typesInMakes.map(([t, icon, label]) => (
             <Chip key={t} on={makeType === t} onClick={() => setMakeType(makeType === t ? null : t)}>{icon} {label}</Chip>
           ))}
@@ -140,6 +147,13 @@ export default function Makes({ makes, setMakes, library, setLibrary, yarns, eye
           {statuses.map(([s, label]) => (
             <Chip key={s} on={status === s} onClick={() => setStatus(status === s ? null : s)}>{label}</Chip>
           ))}
+          {allVariants.length > 0 && (
+            <select value={variant} onChange={(e) => setVariant(e.target.value)} aria-label="Filter makes by variant"
+              className={`rounded-full border px-3 py-1 ${variant ? 'border-accent bg-accent text-white' : 'border-line bg-card text-ink hover:border-accent'}`}>
+              <option value="">Any variant</option>
+              {allVariants.map((v) => <option key={v} value={v}>{v}</option>)}
+            </select>
+          )}
         </div>
       )}
       {makes.length > 0 && !shownMakes.length && <p className="mt-6 text-center text-muted">No makes match.</p>}
@@ -153,7 +167,8 @@ export default function Makes({ makes, setMakes, library, setLibrary, yarns, eye
               onOpen={() => setOpenId(openId === m.id ? null : m.id)} onEdit={() => setEditingMake({ make: m, isNew: false })} onQty={(q) => setQty(m, q)} onPattern={setViewing} />
           )
           return openId === m.id
-            ? [card, <Unravelled key={`${m.id}-open`} make={m} yarnsById={yarnsById} onClose={() => setOpenId(null)} onAdd={(files) => addPhotos(m, files)}
+            ? [card, <Unravelled key={`${m.id}-open`} make={m} yarnsById={yarnsById}
+                variant={variant && !same(variantPattern(m), variant) ? variant : ''} onClose={() => setOpenId(null)} onAdd={(files) => addPhotos(m, files)}
                 onOpen={(photoId) => setDetails({ makeId: m.id, photoId })} />]
             : [card]
         })}
@@ -322,12 +337,15 @@ function MakeCard({ make, tilt, pattern, yarnsById, eyes, materials, look, patte
 
 // A make, unravelled: a strand of its yarn draws out across the page, and the photos of the ones you made drop
 // onto it, pinned like snapshots on a line
-function Unravelled({ make, yarnsById, onClose, onAdd, onOpen }) {
+function Unravelled({ make, yarnsById, variant = '', onClose, onAdd, onOpen }) {
   const yarnColor = yarnsById[make.yarnIds?.[0]]?.colors?.[0] ?? 'var(--color-accent)'
-  const ids = make.photoIds ?? []
   const info = make.photoInfo ?? {}
-  const sales = Object.entries(info).filter(([, x]) => x.photoGone) // sold, photo let go
-  const sold = Object.values(info).filter((x) => x.sold).length
+  // with a variant picked, only the ones of that variant
+  const isVariant = (x) => !variant || (x?.variant ?? '').trim().toLowerCase() === variant.trim().toLowerCase()
+  const ids = (make.photoIds ?? []).filter((id) => isVariant(info[id]))
+  const hidden = (make.photoIds ?? []).length - ids.length
+  const sales = Object.entries(info).filter(([, x]) => x.photoGone && isVariant(x)) // sold, photo let go
+  const sold = Object.values(info).filter((x) => x.sold && isVariant(x)).length
   const saving = ids.filter((id) => info[id]?.savingFor && !info[id]?.sold).length
   const [busy, setBusy] = useState(false)
   const add = async (files) => { setBusy(true); try { await onAdd(files) } catch (e) { alert(e.message) } finally { setBusy(false) } }
@@ -336,6 +354,7 @@ function Unravelled({ make, yarnsById, onClose, onAdd, onOpen }) {
       <div className="flex flex-wrap items-center justify-between gap-x-4">
         <h3 className="font-hand text-2xl">The {make.name.toLowerCase()} I made
           {(sold > 0 || saving > 0) && <span className="ml-3 font-sans text-sm text-muted">{[sold && `${sold} sold`, saving && `${saving} saved for someone`].filter(Boolean).join(' · ')}</span>}
+          {variant && <span className="ml-3 font-sans text-sm text-accent">only {variant}{hidden ? ` (${hidden} other${hidden === 1 ? '' : 's'} hidden)` : ''}</span>}
         </h3>
         <button type="button" onClick={onClose} className="rounded-full px-3 py-1 text-sm text-muted hover:text-accent">{'\u25b4'} Roll it back up</button>
       </div>
