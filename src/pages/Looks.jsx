@@ -2,12 +2,12 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { getPixels, labelPixels, paint, partColors } from '../color'
 import { Button, Card, Modal, Swatch } from '../components/ui'
 import EyeIcon from '../components/EyeIcon'
-import { forgetLookParts, loadLookParts, pieceOf, useStored } from '../store'
+import { forgetLookParts, loadLookParts, pieceOf, uid, useStored } from '../store'
 import { drawEyes } from '../eyes'
 
 // Saved: one card per pattern you saved. Click one to see all of its color options side by side.
 // `open` is the pattern being looked at (from the address, #/looks/<key>), or null for all of them.
-export default function Looks({ looks, setLooks, savedVariants = {}, setSavedVariants, patterns, yarns, eyes, openLook, open }) {
+export default function Looks({ looks, setLooks, makes = [], setMakes, savedVariants = {}, setSavedVariants, patterns, yarns, eyes, openLook, open }) {
   const [editing, setEditing] = useState(null) // a picture being renamed or marked as a variant
   const [unfolded, setUnfolded] = useState(() => new Set()) // main pictures showing their variants
   const yarnsById = useMemo(() => Object.fromEntries(yarns.map((yn) => [yn.id, yn])), [yarns])
@@ -51,7 +51,7 @@ export default function Looks({ looks, setLooks, savedVariants = {}, setSavedVar
   if (current) {
     return (
       <>
-        <PatternPage group={current} variants={groups.filter((v) => v.main === current)} yarnsById={yarnsById} eyes={eyes} openLook={openLook} setLooks={setLooks}
+        <PatternPage group={current} variants={groups.filter((v) => v.main === current)} makes={makes} setMakes={setMakes} yarnsById={yarnsById} eyes={eyes} openLook={openLook} setLooks={setLooks}
           onEdit={() => setEditing(current)} />
         {editor}
       </>
@@ -144,7 +144,7 @@ function GroupEditor({ group, mains, hasVariants, variantOf, onSave, onClose }) 
 const used = (l, yarnsById) => [...new Set(l.mapping.filter(Boolean))].filter((id) => yarnsById[id])
 
 // One saved pattern: the photo as it is, then every color option side by side
-function PatternPage({ group, variants = [], yarnsById, eyes, openLook, setLooks, onEdit }) {
+function PatternPage({ group, variants = [], makes = [], setMakes, yarnsById, eyes, openLook, setLooks, onEdit }) {
   const { options, piece, pattern, name, main } = group
   function removeOption(look) {
     if (!confirm(`Delete "${look.name}"?`)) return
@@ -160,6 +160,23 @@ function PatternPage({ group, variants = [], yarnsById, eyes, openLook, setLooks
     setLooks((prev) => prev.filter((l) => !ids.has(l.id)))
     if (piece) forgetLookParts(piece).catch(() => {})
     window.location.hash = '#/looks'
+  }
+  // "I made this": a color option goes into My makes under its own name, with its picture and yarn; made again,
+  // that make's count goes up. A new one takes the price, pattern and materials of a make from the same piece.
+  const [justMade, setJustMade] = useState(null) // the option just added, for a moment
+  const makeOf = (l) => makes.find((m) => m.lookId === l.id) ?? makes.find((m) => !m.lookId && m.name.trim().toLowerCase() === l.name.trim().toLowerCase())
+  function madeIt(l) {
+    const have = makeOf(l)
+    if (have) setMakes((prev) => prev.map((m) => (m.id === have.id ? { ...m, qty: (m.qty ?? 0) + 1, lookId: m.lookId ?? l.id } : m)))
+    else {
+      const kin = makes.find((m) => options.some((o) => o.id === m.lookId))
+      setMakes((prev) => [{
+        id: uid(), name: l.name, price: kin?.price ?? null, qty: 1, photoIds: [], lookId: l.id, patternId: kin?.patternId ?? null,
+        yarnIds: used(l, yarnsById), materials: kin?.materials ?? [], notes: '', created: Date.now(),
+      }, ...prev])
+    }
+    setJustMade(l.id)
+    setTimeout(() => setJustMade((id) => (id === l.id ? null : id)), 2500)
   }
   const start = group.looks[0] // the newest: opening it brings back the parts and the last colors
   // a painted photo's color options fold away under their heading (remembered across patterns and visits)
@@ -232,6 +249,18 @@ function PatternPage({ group, variants = [], yarnsById, eyes, openLook, setLooks
                   {eye && <li className="flex items-center gap-1.5"><EyeIcon eye={eye} size={16} />{eye.name} eyes</li>}
                 </ul>
               </details>
+              {(() => {
+                const made = makeOf(l)
+                return (
+                  <div className="mt-2 text-xs">
+                    <button type="button" onClick={() => madeIt(l)} title={made ? `Add one more to ${made.name} in My makes` : 'Add it to My makes'}
+                      className="w-full rounded-full bg-accent-soft px-2 py-1 text-accent hover:brightness-95">
+                      {justMade === l.id ? '\u2713 Added to My makes' : made ? '\u{1F9F6} I made another' : '\u{1F9F6} I made this'}
+                    </button>
+                    {made && <a href="#/makes" className="mt-1 block text-center text-muted hover:text-accent">In My makes{made.qty ? ` \u00b7 ${made.qty} on hand` : ''}</a>}
+                  </div>
+                )
+              })()}
               <div className="mt-auto flex items-center gap-1 pt-2 text-xs">
                 <button type="button" onClick={() => openLook(l)} className="flex-1 rounded-full border border-line px-2 py-1 hover:border-accent hover:text-accent">Open</button>
                 <button type="button" onClick={() => removeOption(l)} className="rounded-full px-2 py-1 text-muted hover:text-accent">Delete</button>

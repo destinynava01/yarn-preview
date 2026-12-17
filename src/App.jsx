@@ -209,7 +209,7 @@ export default function App() {
         {!loaded ? <p className="py-20 text-center text-muted">Loading…</p>
           : page === 'materials' ? <Materials eyes={eyes} setEyes={setEyes} materials={materials} setMaterials={setMaterials} />
           : page === 'makes' ? <Makes makes={makes} setMakes={setMakes} library={library} setLibrary={setLibrary} yarns={yarns} eyes={eyes} materials={materials} looks={looks} patterns={patterns} />
-          : page === 'looks' ? <Looks looks={looks} setLooks={setLooks} savedVariants={savedVariants} setSavedVariants={setSavedVariants} patterns={patterns} yarns={yarns} eyes={eyes} openLook={openLook} open={sub ?? null} />
+          : page === 'looks' ? <Looks looks={looks} setLooks={setLooks} makes={makes} setMakes={setMakes} savedVariants={savedVariants} setSavedVariants={setSavedVariants} patterns={patterns} yarns={yarns} eyes={eyes} openLook={openLook} open={sub ?? null} />
             : page === 'picture' ? <Preview patterns={patterns} savePattern={savePattern} removePattern={removePattern} yarns={yarns} yarnPhotos={yarnPhotos} eyes={eyes} skipBrands={skipBrands}
               current={current} setCurrent={setCurrent} work={work} setWork={setWork} looks={looks} addLook={(l) => setLooks((prev) => [l, ...prev])} />
               : <Stash yarns={yarns} setYarns={setYarns} yarnPhotos={yarnPhotos} setYarnPhoto={setYarnPhoto} skipBrands={skipBrands} setSkipBrands={setSkipBrands} />}
