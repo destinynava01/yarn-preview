@@ -251,6 +251,7 @@ export function paint(image, palette, labels, mapping, yarnsById, { shading = fa
   const paletteLum = paletteRgb.map((c) => Math.max(lum(c), 12))
   const yarns = mapping.map((id) => (id ? yarnsById[id] : null))
   const cols = yarns.map((yn) => (yn ? (yn.colors.length ? yn.colors : ['#cccccc']).map(hexToRgb) : null))
+  const range = shading ? lightRanges(data, labels, paletteRgb) : null
   for (let y = 0, i = 0; y < h; y++) {
     for (let x = 0; x < w; x++, i++) {
       const p = i * 4
@@ -263,7 +264,11 @@ export function paint(image, palette, labels, mapping, yarnsById, { shading = fa
         const c = yarnColorAt(yarn, cols[l], x, y, w, h)
         r = c[0]; g = c[1]; b = c[2]
         if (shading) {
-          const f = Math.max(0.45, Math.min(1.5, lum([data[p], data[p + 1], data[p + 2]]) / paletteLum[l]))
+          let L = lum([data[p], data[p + 1], data[p + 2]])
+          // a stray bit of another color in this part (a pink speck in a purple top) takes the light of the part's
+          // own stitches, so it doesn't show up as a pale or dark blotch
+          if (range[l] && strayFrom(data, p, paletteRgb[l])) L = Math.max(range[l][0], Math.min(range[l][1], L))
+          const f = Math.max(0.45, Math.min(1.5, L / paletteLum[l]))
           r *= f; g *= f; b *= f
         }
         if (yarn.sparkle && hash(x, y) < 0.03) { r += (255 - r) * 0.8; g += (255 - g) * 0.8; b += (255 - b) * 0.8 }
@@ -273,6 +278,32 @@ export function paint(image, palette, labels, mapping, yarnsById, { shading = fa
     }
   }
   return out
+}
+
+// A pixel far in color from its part's average (another yarn's bit that was painted into this part)
+const STRAY = 120 * 120
+function strayFrom(data, p, avg) {
+  const dr = data[p] - avg[0], dg = data[p + 1] - avg[1], db = data[p + 2] - avg[2]
+  return dr * dr + dg * dg + db * db > STRAY
+}
+
+// For each part, how light its own stitches usually are: [10th, 90th percentile] of the brightness of the pixels
+// that aren't stray, or null when it has none
+function lightRanges(data, labels, paletteRgb) {
+  const hist = paletteRgb.map(() => new Uint32Array(256))
+  const counts = paletteRgb.map(() => 0)
+  for (let i = 0; i < labels.length; i++) {
+    const l = labels[i]
+    const p = i * 4
+    if (!hist[l] || strayFrom(data, p, paletteRgb[l])) continue
+    hist[l][Math.min(255, Math.round(lum([data[p], data[p + 1], data[p + 2]])))]++
+    counts[l]++
+  }
+  return hist.map((hst, l) => {
+    if (!counts[l]) return null
+    const at = (q) => { let seen = 0; for (let v = 0; v < 256; v++) { seen += hst[v]; if (seen >= counts[l] * q) return v } return 255 }
+    return [at(0.1), at(0.9)]
+  })
 }
 
 // For each palette color, the closest yarn in the stash (by its main color). Skips yarns marked out of stock.
