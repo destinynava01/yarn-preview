@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { getPixels, labelPixels, paint, partColors } from '../color'
 import { Button, Card, Modal, Swatch } from '../components/ui'
 import EyeIcon from '../components/EyeIcon'
-import { forgetLookParts, loadLookParts, pieceOf } from '../store'
+import { forgetLookParts, loadLookParts, pieceOf, useStored } from '../store'
 import { drawEyes } from '../eyes'
 
 // Saved: one card per pattern you saved. Click one to see all of its color options side by side.
@@ -162,6 +162,10 @@ function PatternPage({ group, variants = [], yarnsById, eyes, openLook, setLooks
     window.location.hash = '#/looks'
   }
   const start = group.looks[0] // the newest: opening it brings back the parts and the last colors
+  // a painted photo's color options fold away under their heading (remembered across patterns and visits)
+  const [optionsOpen, setOptionsOpen] = useStored('saved-options-open', false)
+  const folds = Boolean(piece) && options.length > 0
+  const showOptions = !folds || optionsOpen
 
   return (
     <>
@@ -192,8 +196,16 @@ function PatternPage({ group, variants = [], yarnsById, eyes, openLook, setLooks
       )}
 
       {/* each color option as a small pinned-up snapshot, like My makes */}
-      {piece && options.length > 0 && <h2 className="mt-8 font-display text-2xl font-bold">Color options</h2>}
-      <div className="mt-6 grid grid-cols-2 gap-6 sm:grid-cols-3 lg:grid-cols-5">
+      {folds && (
+        <h2 className="mt-8">
+          <button type="button" onClick={() => setOptionsOpen((o) => !o)} aria-expanded={optionsOpen}
+            className="flex items-center gap-2 font-display text-2xl font-bold hover:text-accent">
+            <span className="inline-block w-5 text-base text-muted transition" style={{ rotate: optionsOpen ? '90deg' : '0deg' }} aria-hidden>{'\u25b8'}</span>
+            Color options <span className="font-body text-base font-normal text-muted">({options.length})</span>
+          </button>
+        </h2>
+      )}
+      {showOptions && <div className="unfold mt-6 grid grid-cols-2 gap-6 sm:grid-cols-3 lg:grid-cols-5">
         {options.map((l, i) => {
           const eye = eyes.find((e) => e.id === l.eye)
           return (
@@ -236,7 +248,7 @@ function PatternPage({ group, variants = [], yarnsById, eyes, openLook, setLooks
             </div>
           </Snapshot>
         )}
-      </div>
+      </div>}
     </>
   )
 }
