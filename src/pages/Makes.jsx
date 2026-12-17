@@ -11,8 +11,14 @@ import LookImage from '../components/LookImage'
 //
 // A make:    { id, name, price (dollars), qty (how many you have on hand), lookId (a saved color option from the
 //              Saved page: the make's picture), photoIds: [photos of the ones you made], patternId, yarnIds: [],
-//              materials: [{ ref ('eye:<id>' or 'mat:<id>'), qty }], notes, created }
-// A pattern: { id, name, designer, kind: 'pdf' | 'link', fileId (the PDF), url (a video or web page), notes, created }
+//              materials: [{ ref ('eye:<id>' or 'mat:<id>'), qty }], notes, created,
+//              photoInfo: { [photoId]: one you made (below) } }
+// One you made (a photo on the line): { name, variant ('Flower jellyfish'), savingFor, notes, yarnIds (the make's
+//              yarn unless changed), sold, soldOn ('YYYY-MM-DD'), keep (a sold one's photo stays as an example),
+//              photoGone (sold and the photo let go: the sale stays on the line as a tag) }
+// A pattern: { id, name, designer, kind: 'pdf' | 'link', fileId (the PDF), url (a video or web page), notes, created,
+//              variantOf (the pattern this one is a variant of: Flower jellyfish of Jellyfish),
+//              types: ['fidget' | 'plushie' | 'scrunchie' | 'clothing' | 'bag'] }
 export default function Makes({ makes, setMakes, library, setLibrary, yarns, eyes, materials, looks = [], patterns = [] }) {
   const [editingMake, setEditingMake] = useState(null) // { make, isNew }
   const [editingPattern, setEditingPattern] = useState(null) // { pattern, isNew }
@@ -20,12 +26,25 @@ export default function Makes({ makes, setMakes, library, setLibrary, yarns, eye
   const [search, setSearch] = useState('')
   const [openId, setOpenId] = useState(null) // the make unravelled to show the ones you made
   const [big, setBig] = useState(null) // a photo shown large
+  const [details, setDetails] = useState(null) // { makeId, photoId }: one you made, with its name, sale and notes
   // the saved color options a make can use as its picture (not a piece's first save, which only marks its parts)
   const options = looks.filter((l) => !l.base && patterns.some((p) => p.id === l.patternId))
   const yarnsById = useMemo(() => Object.fromEntries(yarns.map((yn) => [yn.id, yn])), [yarns])
   const has = (text) => !search || text.toLowerCase().includes(search.toLowerCase())
-  const shownMakes = makes.filter((m) => has(`${m.name} ${m.notes ?? ''} ${library.find((p) => p.id === m.patternId)?.name ?? ''}`))
-  const shownPatterns = library.filter((p) => has(`${p.name} ${p.designer ?? ''} ${p.notes ?? ''}`))
+  const infoText = (m) => Object.values(m.photoInfo ?? {}).map((x) => `${x.name ?? ''} ${x.variant ?? ''} ${x.savingFor ?? ''} ${x.notes ?? ''}`).join(' ')
+  const shownMakes = makes.filter((m) => has(`${m.name} ${m.notes ?? ''} ${library.find((p) => p.id === m.patternId)?.name ?? ''} ${infoText(m)}`))
+  // the pattern library by family: each pattern followed by its variants, filtered by family and by kind
+  const [family, setFamily] = useState(null) // a base pattern's id: it and its variants
+  const [kind, setKind] = useState(null) // 'pdf' | 'video' | 'link'
+  const [type, setType] = useState(null) // 'fidget' | 'plushie' | …
+  const families = useMemo(() => familiesOf(library), [library])
+  const baseName = Object.fromEntries(families.flatMap((f) => f.variants.map((v) => [v.id, f.base.name])))
+  const shownPatterns = families
+    .filter((f) => !family || f.base.id === family)
+    .flatMap((f) => [f.base, ...f.variants])
+    .filter((p) => (!kind || kindOf(p) === kind) && (!type || typesOf(p, library).includes(type)) && has(`${p.name} ${p.designer ?? ''} ${p.notes ?? ''} ${baseName[p.id] ?? ''}`))
+  const types = TYPES.filter(([t]) => library.some((p) => typesOf(p, library).includes(t)))
+  const kinds = [['pdf', '\u{1F4C4} PDF'], ['video', '▶ Video'], ['link', '\u{1F517} Link']].filter(([k]) => library.some((p) => kindOf(p) === k))
   const onHand = makes.reduce((t, m) => t + (m.qty ?? 0), 0)
   const worth = makes.reduce((t, m) => t + (m.qty ?? 0) * (Number(m.price) || 0), 0) // what everything on hand sells for
 
@@ -45,6 +64,33 @@ export default function Makes({ makes, setMakes, library, setLibrary, yarns, eye
     for (const id of make.photoIds ?? []) forgetFile(id).catch(() => {})
     setEditingMake(null)
   }
+  // One you made: its details saved. Marking it sold takes one off what's on hand (and unmarking puts it back);
+  // sold without keeping the photo lets the photo go, and the sale stays on the line as a tag.
+  function savePhotoInfo(make, photoId, info) {
+    const before = make.photoInfo?.[photoId]
+    const letGo = info.sold && !info.keep && !before?.photoGone
+    const change = (info.sold ? 1 : 0) - (before?.sold ? 1 : 0)
+    setMakes((prev) => prev.map((m) => (m.id !== make.id ? m : {
+      ...m,
+      qty: change ? Math.max(0, (m.qty ?? 0) - change) : m.qty,
+      photoIds: letGo ? (m.photoIds ?? []).filter((x) => x !== photoId) : m.photoIds,
+      photoInfo: { ...(m.photoInfo ?? {}), [photoId]: { ...info, photoGone: !!(letGo || before?.photoGone) } },
+    })))
+    if (letGo) forgetFile(photoId).catch(() => {})
+    setDetails(null)
+  }
+  // Take one you made off the line: its photo and its details
+  function removeOne(make, photoId) {
+    const gone = make.photoInfo?.[photoId]?.photoGone
+    if (!confirm(gone ? 'Take this sale off the line?' : 'Take this photo off the line?')) return
+    setMakes((prev) => prev.map((m) => {
+      if (m.id !== make.id) return m
+      const { [photoId]: _, ...rest } = m.photoInfo ?? {} // eslint-disable-line no-unused-vars
+      return { ...m, photoIds: (m.photoIds ?? []).filter((x) => x !== photoId), photoInfo: rest }
+    }))
+    if (!gone) forgetFile(photoId).catch(() => {})
+    setDetails(null)
+  }
   const setQty = (make, qty) => setMakes((prev) => prev.map((m) => (m.id === make.id ? { ...m, qty: Math.max(0, qty) } : m)))
   function savePattern(p) {
     setLibrary((prev) => (prev.some((x) => x.id === p.id) ? prev.map((x) => (x.id === p.id ? p : x)) : [p, ...prev]))
@@ -53,7 +99,8 @@ export default function Makes({ makes, setMakes, library, setLibrary, yarns, eye
   function removePattern(p) {
     const used = makes.filter((m) => m.patternId === p.id).length
     if (!confirm(`Remove the ${p.name} pattern?${used ? ` ${used} of your makes point to it; they'll stay, just without a pattern.` : ''}`)) return
-    setLibrary((prev) => prev.filter((x) => x.id !== p.id))
+    setLibrary((prev) => prev.filter((x) => x.id !== p.id).map((x) => (x.variantOf === p.id ? { ...x, variantOf: null } : x))) // its variants stand alone
+    if (family === p.id) setFamily(null)
     setMakes((prev) => prev.map((m) => (m.patternId === p.id ? { ...m, patternId: null } : m)))
     if (p.fileId) forgetFile(p.fileId).catch(() => {})
     setViewing(null)
@@ -83,7 +130,8 @@ export default function Makes({ makes, setMakes, library, setLibrary, yarns, eye
               onOpen={() => setOpenId(openId === m.id ? null : m.id)} onEdit={() => setEditingMake({ make: m, isNew: false })} onQty={(q) => setQty(m, q)} onPattern={setViewing} />
           )
           return openId === m.id
-            ? [card, <Unravelled key={`${m.id}-open`} make={m} yarnsById={yarnsById} onClose={() => setOpenId(null)} onAdd={(files) => addPhotos(m, files)} onBig={setBig} />]
+            ? [card, <Unravelled key={`${m.id}-open`} make={m} yarnsById={yarnsById} onClose={() => setOpenId(null)} onAdd={(files) => addPhotos(m, files)}
+                onOpen={(photoId) => setDetails({ makeId: m.id, photoId })} />]
             : [card]
         })}
         {!makes.length && (
@@ -103,24 +151,57 @@ export default function Makes({ makes, setMakes, library, setLibrary, yarns, eye
           </div>
           <Button variant="outline" onClick={() => setEditingPattern({ pattern: { id: uid(), name: '', designer: '', kind: 'pdf', fileId: null, url: '', notes: '', created: Date.now() }, isNew: true })}>+ Add a pattern</Button>
         </div>
+        {library.length > 1 && (
+          <div className="mt-4 flex flex-wrap items-center gap-2 text-sm" role="group" aria-label="Filter patterns">
+            <Chip on={!family && !kind && !type} onClick={() => { setFamily(null); setKind(null); setType(null) }}>All</Chip>
+            {types.map(([t, icon, label]) => (
+              <Chip key={t} on={type === t} onClick={() => setType(type === t ? null : t)}>{icon} {label}</Chip>
+            ))}
+            {types.length > 0 && families.some((f) => f.variants.length) && <span className="mx-1 h-5 w-px bg-line" aria-hidden />}
+            {families.filter((f) => f.variants.length).map((f) => (
+              <Chip key={f.base.id} on={family === f.base.id} onClick={() => setFamily(family === f.base.id ? null : f.base.id)}
+                title={`${f.base.name} and its variants`}>
+                {f.base.name} <span className="opacity-70">+{f.variants.length}</span>
+              </Chip>
+            ))}
+            {kinds.length > 1 && <span className="mx-1 h-5 w-px bg-line" aria-hidden />}
+            {kinds.length > 1 && kinds.map(([k, label]) => (
+              <Chip key={k} on={kind === k} onClick={() => setKind(kind === k ? null : k)}>{label}</Chip>
+            ))}
+          </div>
+        )}
         <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
           {shownPatterns.map((p) => {
             const used = makes.filter((m) => m.patternId === p.id).length
             const video = p.kind === 'link' && youTubeId(p.url)
+            const of = baseName[p.id] // this one is a variant of that pattern
+            const count = families.find((f) => f.base.id === p.id)?.variants.length ?? 0
             return (
-              <button key={p.id} type="button" onClick={() => setViewing(p)} className="stitched flex items-center gap-3 rounded-2xl border border-line bg-card p-4 text-left shadow-sm transition hover:-translate-y-0.5 hover:border-accent">
+              <button key={p.id} type="button" onClick={() => setViewing(p)}
+                className={`stitched relative flex items-center gap-3 rounded-2xl border border-line bg-card p-4 text-left shadow-sm transition hover:-translate-y-0.5 hover:border-accent ${of ? 'border-l-4 border-l-accent/40' : ''}`}>
                 <span className={`flex h-12 w-10 shrink-0 items-center justify-center rounded-md text-xl shadow-sm ${p.kind === 'pdf' ? 'bg-[#fdf3e7] ring-1 ring-[#e2c9a6]' : 'bg-[#2b2230] text-white'}`}>{p.kind === 'pdf' ? '📄' : video ? '▶' : '🔗'}</span>
                 <span className="min-w-0">
-                  <span className="block truncate font-hand text-2xl leading-none">{p.name}</span>
-                  <span className="block truncate text-xs text-muted">{[p.designer, p.kind === 'pdf' ? 'PDF' : video ? 'Video' : 'Link', used && `used for ${used} make${used === 1 ? '' : 's'}`].filter(Boolean).join(' · ')}</span>
+                  <span className="block truncate font-hand text-2xl leading-none">{p.name}
+                    {typesOf(p, library).map((t) => { const [, icon, label] = TYPES.find((x) => x[0] === t) ?? []; return icon && <span key={t} className="ml-1.5 align-middle font-sans text-sm" title={label}>{icon}</span> })}
+                  </span>
+                  {of && <span className="block truncate text-xs text-accent">{'↳'} a variant of {of}</span>}
+                  <span className="block truncate text-xs text-muted">{[p.designer, p.kind === 'pdf' ? 'PDF' : video ? 'Video' : 'Link', count && `${count} variant${count === 1 ? '' : 's'}`, used && `used for ${used} make${used === 1 ? '' : 's'}`].filter(Boolean).join(' · ')}</span>
                 </span>
               </button>
             )
           })}
           {!library.length && <p className="col-span-full py-6 text-center text-muted">No patterns yet. Add a PDF, or paste the link to a video pattern.</p>}
+          {library.length > 0 && !shownPatterns.length && <p className="col-span-full py-6 text-center text-muted">No patterns match.</p>}
         </div>
       </section>
 
+      {details && (() => {
+        const m = makes.find((x) => x.id === details.makeId)
+        if (!m) return null
+        return <OneIMade key={details.photoId} make={m} photoId={details.photoId} library={library} yarns={yarns} yarnsById={yarnsById}
+          onSave={(info) => savePhotoInfo(m, details.photoId, info)} onRemove={() => removeOne(m, details.photoId)}
+          onBig={() => setBig({ id: details.photoId, name: m.photoInfo?.[details.photoId]?.name || m.name })} onClose={() => setDetails(null)} />
+      })()}
       {big && (
         <Modal title={big.name} onClose={() => setBig(null)} wide>
           <BigPhoto id={big.id} />
@@ -129,8 +210,8 @@ export default function Makes({ makes, setMakes, library, setLibrary, yarns, eye
       {editingMake && <MakeEditor make={editingMake.make} isNew={editingMake.isNew} library={library} yarns={yarns} yarnsById={yarnsById} eyes={eyes} materials={materials}
         options={options} patterns={patterns}
         onSave={saveMake} onRemove={removeMake} onClose={() => setEditingMake(null)} />}
-      {editingPattern && <PatternEditor pattern={editingPattern.pattern} isNew={editingPattern.isNew} onSave={savePattern} onRemove={removePattern} onClose={() => setEditingPattern(null)} />}
-      {viewing && <PatternViewer pattern={viewing} usedBy={makes.filter((m) => m.patternId === viewing.id)} onClose={() => setViewing(null)}
+      {editingPattern && <PatternEditor pattern={editingPattern.pattern} isNew={editingPattern.isNew} library={library} onSave={savePattern} onRemove={removePattern} onClose={() => setEditingPattern(null)} />}
+      {viewing && <PatternViewer pattern={viewing} library={library} onOpen={setViewing} usedBy={makes.filter((m) => m.patternId === viewing.id)} onClose={() => setViewing(null)}
         onEdit={() => { setEditingPattern({ pattern: viewing, isNew: false }); setViewing(null) }} />}
     </>
   )
@@ -140,6 +221,37 @@ export default function Makes({ makes, setMakes, library, setLibrary, yarns, eye
 function youTubeId(url) {
   const m = String(url ?? '').match(/(?:youtu\.be\/|youtube\.com\/(?:watch\?(?:.*&)?v=|shorts\/|embed\/|live\/))([\w-]{11})/)
   return m ? m[1] : null
+}
+
+// What a pattern makes (a pattern can be more than one: a fidget plushie)
+const TYPES = [['fidget', '\u{1F300}', 'Fidget'], ['plushie', '\u{1F9F8}', 'Plushie'], ['scrunchie', '\u{1F380}', 'Scrunchie'], ['clothing', '\u{1F455}', 'Clothing'], ['bag', '\u{1F45C}', 'Bag']]
+// A pattern's types; a variant with none of its own takes its main pattern's
+const typesOf = (p, library) => (p.types?.length ? p.types : library.find((x) => x.id === p.variantOf && x.id !== p.id)?.types ?? [])
+
+// A pattern's kind as the filters show it: a PDF, a (YouTube) video, or another link
+const kindOf = (p) => (p.kind === 'pdf' ? 'pdf' : youTubeId(p.url) ? 'video' : 'link')
+
+// The library as families: [{ base, variants }], each base in library order. A pattern whose variantOf points at
+// a pattern that's gone (or at a variant) stands as its own base.
+function familiesOf(library) {
+  const ids = new Set(library.map((p) => p.id))
+  const isBase = (p) => !p.variantOf || !ids.has(p.variantOf) || p.variantOf === p.id
+  const bases = library.filter(isBase)
+  const baseIds = new Set(bases.map((b) => b.id))
+  const orphans = library.filter((p) => !isBase(p) && !baseIds.has(p.variantOf)) // a variant of a variant
+  return [...bases, ...orphans].map((b) => ({
+    base: b,
+    variants: baseIds.has(b.id) ? library.filter((v) => !isBase(v) && v.variantOf === b.id).sort((a, c) => a.name.localeCompare(c.name)) : [],
+  }))
+}
+
+function Chip({ on, children, ...props }) {
+  return (
+    <button type="button" aria-pressed={on} {...props}
+      className={`rounded-full border px-3 py-1 transition ${on ? 'border-accent bg-accent text-white' : 'border-line bg-card text-ink hover:border-accent hover:text-accent'}`}>
+      {children}
+    </button>
+  )
 }
 
 function MakeCard({ make, tilt, pattern, yarnsById, eyes, materials, look, patterns, open, onOpen, onEdit, onQty, onPattern }) {
@@ -187,15 +299,21 @@ function MakeCard({ make, tilt, pattern, yarnsById, eyes, materials, look, patte
 
 // A make, unravelled: a strand of its yarn draws out across the page, and the photos of the ones you made drop
 // onto it, pinned like snapshots on a line
-function Unravelled({ make, yarnsById, onClose, onAdd, onBig }) {
+function Unravelled({ make, yarnsById, onClose, onAdd, onOpen }) {
   const yarnColor = yarnsById[make.yarnIds?.[0]]?.colors?.[0] ?? 'var(--color-accent)'
   const ids = make.photoIds ?? []
+  const info = make.photoInfo ?? {}
+  const sales = Object.entries(info).filter(([, x]) => x.photoGone) // sold, photo let go
+  const sold = Object.values(info).filter((x) => x.sold).length
+  const saving = ids.filter((id) => info[id]?.savingFor && !info[id]?.sold).length
   const [busy, setBusy] = useState(false)
   const add = async (files) => { setBusy(true); try { await onAdd(files) } catch (e) { alert(e.message) } finally { setBusy(false) } }
   return (
     <div className="unfold col-span-full -mt-3 rounded-2xl border-2 border-dashed border-accent/30 bg-card/70 px-4 pb-5 pt-3">
-      <div className="flex items-center justify-between">
-        <h3 className="font-hand text-2xl">The {make.name.toLowerCase()} I made</h3>
+      <div className="flex flex-wrap items-center justify-between gap-x-4">
+        <h3 className="font-hand text-2xl">The {make.name.toLowerCase()} I made
+          {(sold > 0 || saving > 0) && <span className="ml-3 font-sans text-sm text-muted">{[sold && `${sold} sold`, saving && `${saving} saved for someone`].filter(Boolean).join(' · ')}</span>}
+        </h3>
         <button type="button" onClick={onClose} className="rounded-full px-3 py-1 text-sm text-muted hover:text-accent">{'\u25b4'} Roll it back up</button>
       </div>
       <div className="relative mt-1 overflow-x-auto pb-2">
@@ -205,10 +323,21 @@ function Unravelled({ make, yarnsById, onClose, onAdd, onBig }) {
         </svg>
         <div className="relative flex min-h-48 items-start gap-5 px-2 pt-5">
           {ids.map((id, i) => (
-            <HangingPhoto key={id} id={id} index={i} name={make.name} onBig={() => onBig({ id, name: make.name })} />
+            <HangingPhoto key={id} id={id} index={i} name={make.name} info={info[id]} onOpen={() => onOpen(id)} />
+          ))}
+          {sales.map(([id, x], i) => (
+            <button key={id} type="button" onClick={() => onOpen(id)} title="A sale (the photo was let go)"
+              className="drop-in relative mt-3 flex w-28 shrink-0 flex-col items-start rounded-sm border border-[#d9c7ab] bg-[#fffaf2] px-2.5 pb-2 pt-3 text-left shadow-sm transition hover:-translate-y-1"
+              style={{ animationDelay: `${0.25 + (ids.length + i) * 0.12}s`, rotate: `${[3, -3, 2][i % 3]}deg` }}>
+              <span className="absolute -top-1.5 left-3 h-3 w-3 rounded-full border border-[#a07440] bg-page" aria-hidden />
+              <span className="text-[10px] font-bold uppercase tracking-widest text-accent">Sold</span>
+              <span className="w-full truncate font-hand text-lg leading-tight">{x.name || x.variant || make.name}</span>
+              {x.name && x.variant && <span className="w-full truncate text-[11px] text-muted">{x.variant}</span>}
+              {x.soldOn && <span className="text-[11px] text-muted">{shortDate(x.soldOn)}</span>}
+            </button>
           ))}
           <label className="drop-in flex h-40 w-32 shrink-0 cursor-pointer flex-col items-center justify-center rounded-sm border-2 border-dashed border-line bg-white/70 text-center text-xs text-muted hover:border-accent hover:text-accent"
-            style={{ animationDelay: `${0.25 + ids.length * 0.12}s` }}>
+            style={{ animationDelay: `${0.25 + (ids.length + sales.length) * 0.12}s` }}>
             <span className="text-2xl">{'\u{1F4F7}'}</span>{busy ? 'Adding\u2026' : ids.length ? 'Add more' : 'Add photos of the ones you made'}
             <input type="file" accept="image/*" multiple className="hidden" onChange={(e) => { add([...e.target.files]); e.target.value = '' }} />
           </label>
@@ -218,15 +347,152 @@ function Unravelled({ make, yarnsById, onClose, onAdd, onBig }) {
   )
 }
 
-function HangingPhoto({ id, index, name, onBig }) {
+// A photo on the line: its name (or variant) written under it like a snapshot, stamped if sold (a sold one kept
+// is an example), and a little tag for who it's saved for
+function HangingPhoto({ id, index, name, info = {}, onOpen }) {
   const url = useFileUrl(id)
+  const caption = info.name || info.variant
   return (
-    <button type="button" onClick={onBig} className="drop-in relative shrink-0 rounded-sm bg-white p-1.5 pb-4 shadow-[0_4px_12px_rgba(80,50,20,0.2)] transition hover:-translate-y-1"
-      style={{ animationDelay: `${0.25 + index * 0.12}s`, rotate: `${[-4, 3, -2, 5, -3][index % 5]}deg` }} aria-label={`See this ${name} bigger`}>
-      <span className="absolute -top-2.5 left-1/2 h-5 w-2.5 -translate-x-1/2 rounded-[2px] bg-[#c99a5f] shadow-sm ring-1 ring-[#a07440]" aria-hidden />
-      <span className="block h-36 w-32 overflow-hidden bg-page">{url && <img src={url} alt="" className="h-full w-full object-cover" />}</span>
+    <button type="button" onClick={onOpen} className="drop-in relative w-35 shrink-0 rounded-sm bg-white p-1.5 pb-1 text-left shadow-[0_4px_12px_rgba(80,50,20,0.2)] transition hover:-translate-y-1"
+      style={{ animationDelay: `${0.25 + index * 0.12}s`, rotate: `${[-4, 3, -2, 5, -3][index % 5]}deg` }}
+      aria-label={`${caption ? `${caption}: ` : `This ${name}: `}${info.sold ? 'sold. ' : ''}See its details`}>
+      <span className="absolute -top-2.5 left-1/2 z-10 h-5 w-2.5 -translate-x-1/2 rounded-[2px] bg-[#c99a5f] shadow-sm ring-1 ring-[#a07440]" aria-hidden />
+      <span className="relative block h-36 w-32 overflow-hidden bg-page">
+        {url && <img src={url} alt="" className={`h-full w-full object-cover ${info.sold ? 'saturate-[0.8]' : ''}`} />}
+        {info.sold && (
+          <span className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 -rotate-12 rounded-md border-2 border-accent bg-white/80 px-2 py-0.5 text-center text-xs font-bold uppercase leading-tight tracking-widest text-accent">
+            Sold{info.soldOn && <span className="block text-[9px] font-medium normal-case tracking-normal">{shortDate(info.soldOn)}</span>}
+          </span>
+        )}
+        {info.sold && <span className="absolute bottom-1 left-1 rounded-full bg-white/90 px-1.5 text-[10px] text-ink shadow-sm">example</span>}
+        {info.savingFor && !info.sold && (
+          <span className="absolute right-1 top-1 max-w-28 truncate rounded-sm bg-[#fffaf2] px-1.5 py-0.5 text-[11px] text-ink shadow-sm ring-1 ring-[#d9c7ab]" title={`Saving for ${info.savingFor}`}>
+            for {info.savingFor}
+          </span>
+        )}
+      </span>
+      <span className="block h-6 truncate px-0.5 pt-0.5 font-hand text-lg leading-6 text-ink">{caption ?? ''}</span>
     </button>
   )
+}
+
+// One you made, close up: name it, say which variant it is, who it's saved for, and when it sold
+function OneIMade({ make, photoId, library = [], yarns, yarnsById, onSave, onRemove, onBig, onClose }) {
+  const before = make.photoInfo?.[photoId]
+  const [draft, setDraft] = useState(() => ({
+    name: '', variant: '', savingFor: '', notes: '', sold: false, soldOn: '', keep: true,
+    yarnIds: make.yarnIds ?? [], ...before,
+  }))
+  const set = (changes) => setDraft((d) => ({ ...d, ...changes }))
+  const gone = !!before?.photoGone
+  const url = useFileUrl(gone ? null : photoId)
+  // the variants already written for this make, to pick from
+  // and the patterns in the same family as the make's pattern (Jellyfish, Flower jellyfish)
+  const own = library.find((p) => p.id === make.patternId)
+  const head = own?.variantOf ?? own?.id
+  const kin = head ? library.filter((p) => p.id === head || p.variantOf === head).map((p) => p.name) : []
+  const variants = [...new Set([...kin, ...Object.values(make.photoInfo ?? {}).map((x) => x.variant?.trim()).filter(Boolean)])]
+  const lower = make.name.toLowerCase()
+
+  function save(e) {
+    e.preventDefault()
+    if (draft.sold && !draft.keep && !gone && !confirm("Let this photo go? The sale stays on the line as a tag, without the picture.")) return
+    const tidy = (s) => (s ?? '').trim()
+    onSave({ ...draft, name: tidy(draft.name), variant: tidy(draft.variant), savingFor: tidy(draft.savingFor), notes: tidy(draft.notes), soldOn: draft.sold ? draft.soldOn : '' })
+  }
+
+  return (
+    <Modal title={before?.name || `This ${lower}`} onClose={onClose} wide>
+      <form onSubmit={save} className="grid gap-5 sm:grid-cols-[13rem_1fr]">
+        <div>
+          {gone
+            ? <div className="flex aspect-[4/5] flex-col items-center justify-center rounded-sm border-2 border-dashed border-line text-center text-sm text-muted"><span className="text-3xl">{'\u{1F3F7}️'}</span>Sold, photo let go</div>
+            : (
+              <button type="button" onClick={onBig} className="block w-full rotate-[-2deg] rounded-sm bg-white p-1.5 pb-3 shadow-[0_4px_12px_rgba(80,50,20,0.2)]" aria-label="See it bigger">
+                <span className="block aspect-[4/5] overflow-hidden bg-page">{url && <img src={url} alt="" className="h-full w-full object-cover" />}</span>
+              </button>
+            )}
+          {!gone && <p className="mt-2 text-center text-xs text-muted">Click the photo to see it bigger</p>}
+        </div>
+
+        <div className="space-y-4">
+          <div className="grid gap-4 sm:grid-cols-2">
+            <label className="block text-sm font-medium">Name this one <span className="font-normal text-muted">(optional)</span>
+              <input autoFocus={!before} value={draft.name} onChange={(e) => set({ name: e.target.value })} placeholder="Bubbles" className={field} />
+            </label>
+            <label className="block text-sm font-medium">Variant <span className="font-normal text-muted">(optional)</span>
+              <input value={draft.variant} onChange={(e) => set({ variant: e.target.value })} list={`variants-${make.id}`} placeholder={`Flower ${lower}`} className={field} />
+              <datalist id={`variants-${make.id}`}>{variants.map((v) => <option key={v} value={v} />)}</datalist>
+            </label>
+          </div>
+          {!draft.sold && (
+            <label className="block text-sm font-medium">Saving it for <span className="font-normal text-muted">(optional)</span>
+              <input value={draft.savingFor} onChange={(e) => set({ savingFor: e.target.value })} placeholder="Mia's birthday, the craft fair…" className={field} />
+            </label>
+          )}
+
+          <fieldset className={`rounded-xl border p-3 ${draft.sold ? 'border-accent/50 bg-accent-soft/50' : 'border-line'}`}>
+            <label className="flex items-center gap-2 text-sm font-medium">
+              <input type="checkbox" checked={draft.sold} disabled={gone} onChange={(e) => set({ sold: e.target.checked, soldOn: e.target.checked ? (draft.soldOn || today()) : draft.soldOn })} />
+              Sold
+              {!before?.sold && <span className="font-normal text-muted">(takes one off how many you have on hand)</span>}
+            </label>
+            {draft.sold && (
+              <div className="mt-3 space-y-3">
+                <label className="block text-sm font-medium">Date sold
+                  <input type="date" value={draft.soldOn} onChange={(e) => set({ soldOn: e.target.value })} className={`${field} sm:w-48`} />
+                </label>
+                {!gone && (
+                  <label className="flex items-start gap-2 text-sm">
+                    <input type="checkbox" className="mt-1" checked={draft.keep} onChange={(e) => set({ keep: e.target.checked })} />
+                    <span><span className="font-medium">Keep the photo as an example</span>
+                      <span className="block text-xs text-muted">{draft.keep ? 'It stays on the line, stamped sold, with the yarn it was made in.' : 'The photo is let go when you save; the sale stays on the line as a tag.'}</span></span>
+                  </label>
+                )}
+              </div>
+            )}
+          </fieldset>
+
+          <fieldset>
+            <legend className="text-sm font-medium">Yarn in this one</legend>
+            <div className="mt-1 flex flex-wrap items-center gap-2">
+              {draft.yarnIds.filter((id) => yarnsById[id]).map((id) => (
+                <span key={id} className="flex items-center gap-1.5 rounded-full border border-line bg-page py-0.5 pl-1 pr-2 text-sm">
+                  <Swatch yarn={yarnsById[id]} className="h-5 w-5 rounded-full!" />{yarnsById[id].name}
+                  <button type="button" onClick={() => set({ yarnIds: draft.yarnIds.filter((x) => x !== id) })} className="text-muted hover:text-accent" aria-label={`Take off ${yarnsById[id].name}`}>{'✕'}</button>
+                </span>
+              ))}
+              <select value="" onChange={(e) => e.target.value && set({ yarnIds: [...draft.yarnIds, e.target.value] })} className="rounded-full border border-line bg-card px-3 py-1 text-sm" aria-label="Add a yarn">
+                <option value="">+ add a yarn</option>
+                {[...yarns].sort((a, b) => a.name.localeCompare(b.name)).filter((yn) => !draft.yarnIds.includes(yn.id)).map((yn) => <option key={yn.id} value={yn.id}>{yn.name}{yn.brand ? ` (${yn.brand})` : ''}</option>)}
+              </select>
+            </div>
+          </fieldset>
+
+          <label className="block text-sm font-medium">Notes
+            <textarea value={draft.notes} onChange={(e) => set({ notes: e.target.value })} rows={2} placeholder="Who bought it, what I changed, where it sold…" className={field} />
+          </label>
+          <div className="flex gap-2 pt-1">
+            <Button type="submit">Save</Button>
+            <Button variant="quiet" onClick={onClose}>Cancel</Button>
+            <Button variant="quiet" className="ml-auto" onClick={onRemove}>{gone ? 'Take this sale off' : 'Take this photo off'}</Button>
+          </div>
+        </div>
+      </form>
+    </Modal>
+  )
+}
+
+// "Dec 3" (with the year if it isn't this one), from a date input's "2026-12-03"
+function shortDate(iso) {
+  if (!iso) return ''
+  const d = new Date(`${iso}T12:00`)
+  return d.toLocaleDateString(undefined, { month: 'short', day: 'numeric', ...(d.getFullYear() !== new Date().getFullYear() && { year: 'numeric' }) })
+}
+// Today as a date input wants it
+function today() {
+  const d = new Date()
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
 }
 
 function BigPhoto({ id }) {
@@ -270,7 +536,9 @@ function MakeEditor({ make, isNew, library, yarns, yarnsById, eyes, materials, o
     e.preventDefault()
     if (!draft.name.trim()) return
     for (const id of make.photoIds ?? []) if (!draft.photoIds.includes(id)) forgetFile(id).catch(() => {}) // photos you took off
-    onSave({ ...draft, name: draft.name.trim() })
+    // their details go with them (sales whose photo was already let go stay)
+    const photoInfo = Object.fromEntries(Object.entries(draft.photoInfo ?? {}).filter(([id, x]) => x.photoGone || draft.photoIds.includes(id)))
+    onSave({ ...draft, name: draft.name.trim(), photoInfo })
   }
   const usedRefs = new Set((draft.materials ?? []).map((u) => u.ref))
 
@@ -377,11 +645,15 @@ function MakeEditor({ make, isNew, library, yarns, yarnsById, eyes, materials, o
   )
 }
 
-function PatternEditor({ pattern, isNew, onSave, onRemove, onClose }) {
+function PatternEditor({ pattern, isNew, library = [], onSave, onRemove, onClose }) {
   const [draft, setDraft] = useState(pattern)
   const [busy, setBusy] = useState(false)
   const [fileName, setFileName] = useState('')
   const set = (changes) => setDraft((d) => ({ ...d, ...changes }))
+  // a pattern can be a variant of a main pattern (not of another variant); one with variants of its own stays a main one
+  const myVariants = library.filter((p) => p.variantOf === pattern.id && p.id !== pattern.id)
+  const mains = library.filter((p) => p.id !== pattern.id && (!p.variantOf || !library.some((x) => x.id === p.variantOf)))
+    .sort((a, b) => a.name.localeCompare(b.name))
 
   async function takePdf(file) {
     if (!file) return
@@ -429,6 +701,28 @@ function PatternEditor({ pattern, isNew, onSave, onRemove, onClose }) {
         <label className="block text-sm font-medium">Name
           <input required value={draft.name} onChange={(e) => set({ name: e.target.value })} placeholder="Fish hair clip" className={field} />
         </label>
+        <fieldset>
+          <legend className="text-sm font-medium">What it is <span className="font-normal text-muted">(pick any)</span></legend>
+          <div className="mt-1 flex flex-wrap gap-2 text-sm">
+            {TYPES.map(([t, icon, label]) => {
+              const on = (draft.types ?? []).includes(t)
+              return <Chip key={t} on={on} onClick={() => set({ types: on ? draft.types.filter((x) => x !== t) : [...(draft.types ?? []), t] })}>{icon} {label}</Chip>
+            })}
+          </div>
+          {draft.variantOf && !draft.types?.length && <span className="mt-1 block text-xs text-muted">Left empty, a variant goes by its main pattern&apos;s.</span>}
+        </fieldset>
+        <label className="block text-sm font-medium">A variant of <span className="font-normal text-muted">(optional)</span>
+          {myVariants.length ? (
+            <span className="mt-1 block text-xs font-normal text-muted">
+              This is the main pattern for {myVariants.map((v) => v.name).join(', ')}, so it can&apos;t be a variant itself.
+            </span>
+          ) : (
+            <select value={draft.variantOf ?? ''} onChange={(e) => set({ variantOf: e.target.value || null })} className={field}>
+              <option value="">Its own pattern</option>
+              {mains.map((p) => <option key={p.id} value={p.id}>{p.name}{p.designer ? ` (${p.designer})` : ''}</option>)}
+            </select>
+          )}
+        </label>
         <label className="block text-sm font-medium">Designer <span className="font-normal text-muted">(optional)</span>
           <input value={draft.designer ?? ''} onChange={(e) => set({ designer: e.target.value })} className={field} />
         </label>
@@ -462,12 +756,17 @@ function usePdfUrl(fileId) {
   return dataUrl ? url : null
 }
 
-function PatternViewer({ pattern, usedBy, onClose, onEdit }) {
+function PatternViewer({ pattern, library = [], usedBy, onClose, onEdit, onOpen }) {
   const pdf = usePdfUrl(pattern.kind === 'pdf' ? pattern.fileId : null)
   const video = pattern.kind === 'link' ? youTubeId(pattern.url) : null
+  const main = library.find((p) => p.id === pattern.variantOf && p.id !== pattern.id)
+  const variants = library.filter((p) => p.variantOf === pattern.id && p.id !== pattern.id)
+  const go = (p) => <button key={p.id} type="button" onClick={() => onOpen(p)} className="text-accent underline-offset-2 hover:underline">{p.name}</button>
   return (
     <Modal title={pattern.name} onClose={onClose} wide>
       <div className="-mt-2 mb-3 flex flex-wrap items-center gap-2 text-sm text-muted">
+        {main && <span>{'↳'} a variant of {go(main)}</span>}
+        {variants.length > 0 && <span>variants: {variants.map((v, i) => <span key={v.id}>{i ? ', ' : ''}{go(v)}</span>)}</span>}
         {pattern.designer && <span>by {pattern.designer}</span>}
         {usedBy.length > 0 && <span>· used for {usedBy.map((m) => m.name).join(', ')}</span>}
       </div>

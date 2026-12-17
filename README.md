@@ -15,8 +15,11 @@ npm run dev
   with its color, size, how many you have, a photo, a store link and notes. The eyes here are the ones the
   Picture tool offers.
 - **My makes**: the things you've made, with photos, how many you have on hand, the yarn, materials and pattern
-  used, and notes. Below them, the **pattern library**: PDF patterns (read right on the page) and video or web
-  patterns by their link (YouTube plays on the page).
+  used, and notes. Click a make to unravel the photos of the ones you made; click a photo to name it, say
+  which variant it is (flower jellyfish), who you're saving it for, the yarn in it, and when it sold. A sold
+  one's photo can stay as an example, or be let go and leave the sale as a tag. Below them, the **pattern library**: PDF patterns (read right on the page) and video or web
+  patterns by their link (YouTube plays on the page). Mark what a pattern is (fidget, plushie, scrunchie,
+  clothing, bag) and whether it's a variant of another (Flower jellyfish of Jellyfish), then filter by either.
 - **Picture tool**: paste a screenshot (Ctrl + V), drop a picture, or click **+**. Then say what it is:
   - **A chart**: the site finds the colors; pick a yarn for each.
   - **A photo of a piece**: make a part for each yarn (Belly, Midbody, Top), fill each one in with the
