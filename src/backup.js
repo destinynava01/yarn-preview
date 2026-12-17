@@ -27,7 +27,7 @@ function readBytes(value) {
   return value
 }
 const withBytes = (item) => (item && typeof item === 'object' && 'mask' in item ? { ...item, mask: readBytes(item.mask) } : item)
-const KEYS = ['yarns', 'looks', 'my-eyes', 'work', 'current-pattern', 'materials', 'makes', 'pattern-library', 'surprise-skip-brands', 'saved-variants', 'saved-types']
+const KEYS = ['yarns', 'looks', 'my-eyes', 'work', 'current-pattern', 'materials', 'makes', 'pattern-library', 'surprise-skip-brands', 'saved-variants', 'saved-types', 'saved-patterns']
 
 export async function saveBackup() {
   const local = {}
@@ -104,6 +104,7 @@ export async function loadBackup(file) {
   // yarn picked per picture: only for pictures that don't have choices here yet
   // Saved pictures marked as variants: only for pictures that aren't marked here
   if (theirs['saved-variants'] && typeof theirs['saved-variants'] === 'object') write('saved-variants', { ...theirs['saved-variants'], ...read('saved-variants', {}) })
+  if (theirs['saved-patterns'] && typeof theirs['saved-patterns'] === 'object') write('saved-patterns', { ...theirs['saved-patterns'], ...read('saved-patterns', {}) })
   if (theirs['saved-types'] && typeof theirs['saved-types'] === 'object') write('saved-types', { ...theirs['saved-types'], ...read('saved-types', {}) })
   if (theirs.work && typeof theirs.work === 'object') write('work', { ...theirs.work, ...read('work', {}) })
 

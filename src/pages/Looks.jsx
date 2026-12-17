@@ -4,11 +4,11 @@ import { Button, Card, Modal, Swatch } from '../components/ui'
 import EyeIcon from '../components/EyeIcon'
 import { forgetLookParts, loadLookParts, pieceOf, uid, useStored } from '../store'
 import { drawEyes } from '../eyes'
-import { TYPES } from '../types'
+import { TYPES, typesOf } from '../types'
 
 // Saved: one card per pattern you saved. Click one to see all of its color options side by side.
 // `open` is the pattern being looked at (from the address, #/looks/<key>), or null for all of them.
-export default function Looks({ looks, setLooks, makes = [], setMakes, savedVariants = {}, setSavedVariants, savedTypes = {}, setSavedTypes, patterns, yarns, eyes, openLook, open }) {
+export default function Looks({ looks, setLooks, makes = [], setMakes, savedVariants = {}, setSavedVariants, savedTypes = {}, setSavedTypes, savedPatterns = {}, setSavedPatterns, library = [], setLibrary, patterns, yarns, eyes, openLook, open }) {
   const [editing, setEditing] = useState(null) // a picture being renamed or marked as a variant
   const [unfolded, setUnfolded] = useState(() => new Set()) // main pictures showing their variants
   const yarnsById = useMemo(() => Object.fromEntries(yarns.map((yn) => [yn.id, yn])), [yarns])
@@ -33,8 +33,16 @@ export default function Looks({ looks, setLooks, makes = [], setMakes, savedVari
   for (const g of groups) g.main = mainOf(g)
   // variants are folded under their main picture until you open them
   for (const g of groups) g.variants = groups.filter((v) => v.main === g)
-  // what each is (fidget, bag…); a variant with none of its own goes by its main picture's
-  for (const g of groups) g.types = savedTypes[g.key]?.length ? savedTypes[g.key] : (g.main && savedTypes[g.main.key]) || []
+  // each picture's pattern in the library: the one you picked, else the one with the same name ('' = none);
+  // a variant without one goes by its main picture's
+  const sameName = (g) => library.find((p) => p.name.trim().toLowerCase() === g.name.trim().toLowerCase())
+  const ownPattern = (g) => (g.key in savedPatterns ? library.find((p) => p.id === savedPatterns[g.key]) ?? null : sameName(g) ?? null)
+  for (const g of groups) g.pattern2 = ownPattern(g)
+  for (const g of groups) if (!g.pattern2 && g.main && !(g.key in savedPatterns)) g.pattern2 = g.main.pattern2
+  // what each is (fidget, bag…): its library pattern's types, so the two always match; without a pattern, its
+  // own, and a variant with none goes by its main picture's
+  const ownTypes = (g) => (g.pattern2 ? typesOf(g.pattern2, library) : savedTypes[g.key] ?? [])
+  for (const g of groups) g.types = ownTypes(g).length ? ownTypes(g) : (g.main && ownTypes(g.main)) || []
   const [type, setType] = useState(null) // the type being shown; while on, variants show unfolded so matches aren't hidden
   const typesInUse = TYPES.filter(([t]) => groups.some((g) => g.types.includes(t)))
   const ordered = groups.filter((g) => !g.main)
@@ -43,23 +51,27 @@ export default function Looks({ looks, setLooks, makes = [], setMakes, savedVari
   const fold = (g) => setUnfolded((prev) => { const next = new Set(prev); if (next.has(g.key)) next.delete(g.key); else next.add(g.key); return next })
 
   // a new name goes on every save of the picture (a painted photo's saves all carry its name), and its variant mark
-  function saveGroup(g, { name, variantOf, types }) {
+  function saveGroup(g, { name, variantOf, types, patternId }) {
     const keys = new Set(g.looks.map((l) => l.id))
     setLooks((prev) => prev.map((l) => (!keys.has(l.id) ? l : g.piece ? { ...l, pieceName: name } : { ...l, name })))
     setSavedVariants((prev) => { const next = { ...prev }; if (variantOf) next[g.key] = variantOf; else delete next[g.key]; return next })
-    setSavedTypes((prev) => { const next = { ...prev }; if (types.length) next[g.key] = types; else delete next[g.key]; return next })
+    setSavedPatterns((prev) => ({ ...prev, [g.key]: patternId ?? '' }))
+    // with a pattern, the types are the pattern's (changed here, they change in the library too)
+    if (patternId) setLibrary((prev) => prev.map((p) => (p.id === patternId ? { ...p, types } : p)))
+    else setSavedTypes((prev) => { const next = { ...prev }; if (types.length) next[g.key] = types; else delete next[g.key]; return next })
     setEditing(null)
   }
   const editor = editing && (
     <GroupEditor group={editing} mains={groups.filter((g) => g !== editing && !g.main)} hasVariants={groups.some((v) => v.main === editing)}
-      variantOf={editing.main?.key ?? ''} types={savedTypes[editing.key] ?? []} onSave={(v) => saveGroup(editing, v)} onClose={() => setEditing(null)} />
+      variantOf={editing.main?.key ?? ''} library={library} patternId={ownPattern(editing)?.id ?? ''}
+      types={ownPattern(editing) ? ownPattern(editing).types ?? [] : savedTypes[editing.key] ?? []} onSave={(v) => saveGroup(editing, v)} onClose={() => setEditing(null)} />
   )
 
   const current = open && groups.find((g) => g.key === open)
   if (current) {
     return (
       <>
-        <PatternPage group={current} variants={groups.filter((v) => v.main === current)} makes={makes} setMakes={setMakes} yarnsById={yarnsById} eyes={eyes} openLook={openLook} setLooks={setLooks}
+        <PatternPage group={current} variants={groups.filter((v) => v.main === current)} libraryPattern={current.pattern2} makes={makes} setMakes={setMakes} yarnsById={yarnsById} eyes={eyes} openLook={openLook} setLooks={setLooks}
           onEdit={() => setEditing(current)} />
         {editor}
       </>
@@ -128,15 +140,21 @@ export default function Looks({ looks, setLooks, makes = [], setMakes, savedVari
 }
 
 // Rename a saved picture, or mark it as a variant of another (5 color star bag of Star bag)
-function GroupEditor({ group, mains, hasVariants, variantOf, types: startTypes = [], onSave, onClose }) {
+function GroupEditor({ group, mains, hasVariants, variantOf, library = [], patternId: startPattern = '', types: startTypes = [], onSave, onClose }) {
   const [name, setName] = useState(group.name)
   const [main, setMain] = useState(variantOf)
+  const [patternId, setPatternId] = useState(startPattern)
   const [types, setTypes] = useState(startTypes)
+  // picking a pattern shows its types (that's what the picture will go by)
+  function pickPattern(id) {
+    setPatternId(id)
+    if (id) setTypes(library.find((p) => p.id === id)?.types ?? [])
+  }
   const field = 'mt-1 w-full rounded-xl border border-line bg-page px-3 py-2 font-normal outline-none focus:border-accent'
   function save(e) {
     e.preventDefault()
     if (!name.trim()) return
-    onSave({ name: name.trim(), variantOf: main || null, types })
+    onSave({ name: name.trim(), variantOf: main || null, types, patternId: patternId || null })
   }
   return (
     <Modal title={`Edit ${group.name}`} onClose={onClose}>
@@ -144,8 +162,16 @@ function GroupEditor({ group, mains, hasVariants, variantOf, types: startTypes =
         <label className="block text-sm font-medium">Name
           <input autoFocus required value={name} onChange={(e) => setName(e.target.value)} className={field} />
         </label>
+        <label className="block text-sm font-medium">Its pattern in my library <span className="font-normal text-muted">(optional)</span>
+          <select value={patternId} onChange={(e) => pickPattern(e.target.value)} className={field}>
+            <option value="">None</option>
+            {[...library].sort((a, b) => a.name.localeCompare(b.name)).map((p) => <option key={p.id} value={p.id}>{p.name}{p.designer ? ` (${p.designer})` : ''}</option>)}
+          </select>
+          {!library.length && <span className="mt-1 block text-xs font-normal text-muted">Add patterns in the Pattern library on My makes.</span>}
+        </label>
         <fieldset>
           <legend className="text-sm font-medium">What it is <span className="font-normal text-muted">(pick any)</span></legend>
+          {patternId && <span className="block text-xs text-muted">Shared with the {library.find((p) => p.id === patternId)?.name} pattern: changing it here changes it there too.</span>}
           <div className="mt-1 flex flex-wrap gap-2 text-sm">
             {TYPES.map(([t, icon, label]) => {
               const on = types.includes(t)
@@ -181,7 +207,7 @@ function GroupEditor({ group, mains, hasVariants, variantOf, types: startTypes =
 const used = (l, yarnsById) => [...new Set(l.mapping.filter(Boolean))].filter((id) => yarnsById[id])
 
 // One saved pattern: the photo as it is, then every color option side by side
-function PatternPage({ group, variants = [], makes = [], setMakes, yarnsById, eyes, openLook, setLooks, onEdit }) {
+function PatternPage({ group, variants = [], makes = [], setMakes, libraryPattern = null, yarnsById, eyes, openLook, setLooks, onEdit }) {
   const { options, piece, pattern, name, main } = group
   function removeOption(look) {
     if (!confirm(`Delete "${look.name}"?`)) return
@@ -208,7 +234,7 @@ function PatternPage({ group, variants = [], makes = [], setMakes, yarnsById, ey
     else {
       const kin = makes.find((m) => options.some((o) => o.id === m.lookId))
       setMakes((prev) => [{
-        id: uid(), name: l.name, price: kin?.price ?? null, qty: 1, photoIds: [], lookId: l.id, patternId: kin?.patternId ?? null,
+        id: uid(), name: l.name, price: kin?.price ?? null, qty: 1, photoIds: [], lookId: l.id, patternId: kin?.patternId ?? libraryPattern?.id ?? null,
         yarnIds: used(l, yarnsById), materials: kin?.materials ?? [], notes: '', created: Date.now(),
       }, ...prev])
     }

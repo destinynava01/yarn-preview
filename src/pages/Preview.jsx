@@ -16,7 +16,7 @@ import { Button, Card, Modal, Swatch, YarnPicker } from '../components/ui'
 //   'color'  the site finds the picture's main colors; you pick a yarn for each (best for charts)
 //   'parts'  you paint the parts yourself (belly, top, ...) with a magic wand or brush; you pick a yarn
 //            for each part (best for photos, where shadows and the background make colors unreliable)
-export default function Preview({ patterns, savePattern, removePattern, yarns, yarnPhotos = {}, eyes, skipBrands = [], current, setCurrent, work, setWork, looks, addLook }) {
+export default function Preview({ patterns, savePattern, removePattern, yarns, yarnPhotos = {}, eyes, skipBrands = [], current, setCurrent, work, setWork, looks, addLook, updateLook }) {
   // Pictures you've saved live on the Saved page: they're only here while you have one open from there
   const savedIds = useMemo(() => new Set(looks.map((l) => l.patternId)), [looks])
   const working = patterns.filter((p) => !savedIds.has(p.id))
@@ -365,6 +365,16 @@ export default function Preview({ patterns, savePattern, removePattern, yarns, y
     setLookName(null)
   }
   const optionsInPiece = saveTo ? looks.filter((l) => pieceOf(l) === saveTo.id && !l.base).length : 0
+  // the saved color option you opened from Saved (it can be updated with the yarn now picked, while the parts are
+  // the ones it was saved with; a chart look can always be)
+  const opened = looks.find((l) => l.id === work[pattern?.id]?.fromLook && l.patternId === pattern?.id && !l.base) ?? null
+  const canUpdate = Boolean(opened) && (isParts ? Boolean(saveTo) && pieceOf(opened) === saveTo.id : opened.mode !== 'parts')
+  function updateOpened() {
+    updateLook(opened.id, { mapping: activeMapping, shading, eye: eyeChoice?.id ?? null, ...(isParts ? {} : { palette }) })
+    setLookName(null)
+    setNotice(`Updated "${opened.name}".`)
+    setTimeout(() => setNotice(''), 3000)
+  }
 
   function saveLook(e) {
     e.preventDefault()
@@ -470,7 +480,7 @@ export default function Preview({ patterns, savePattern, removePattern, yarns, y
           </Card>
           {mode && (
             <div className="mt-3 flex flex-wrap gap-2">
-              <Button onClick={startSave}>{isParts && pattern.pieceId && isSaved ? '💾 Save as a new color option' : '💾 Save'}</Button>
+              <Button onClick={startSave}>{work[pattern.id]?.fromLook && looks.some((l) => l.id === work[pattern.id].fromLook) ? '💾 Save' : isParts && pattern.pieceId && isSaved ? '💾 Save as a new color option' : '💾 Save'}</Button>
               <Button variant="outline" onClick={download}>⬇️ Download picture</Button>
               <Button variant="outline" onClick={matchYarn}>🎯 Match to my yarn</Button>
               <Button variant="outline" onClick={surprise}>🎲 Surprise me</Button>
@@ -487,6 +497,13 @@ export default function Preview({ patterns, savePattern, removePattern, yarns, y
                   <Button className="mt-2" onClick={fixParts}>{'\u{1FA79}'} Fix the parts of {fixable.name}</Button>
                   <p className="mt-1 text-xs text-muted">The original{fixable.options ? ` and its ${fixable.options} color option${fixable.options === 1 ? '' : 's'}` : ''} use the fixed parts; their yarn stays the same.</p>
                   <p className="mt-3 text-xs font-medium">Or save it as a new pattern instead:</p>
+                </div>
+              )}
+              {canUpdate && (
+                <div className="mb-1 w-full rounded-xl border border-accent/40 bg-accent-soft/60 p-3 text-sm">
+                  <Button onClick={updateOpened}>{'\u{1F4BE}'} Update {opened.name}</Button>
+                  <p className="mt-1 text-xs text-muted">Puts the yarn and eyes you&apos;ve picked into {opened.name} (same name, same place on Saved).</p>
+                  <p className="mt-3 text-xs font-medium">Or keep {opened.name} as it was and save these as a new color option:</p>
                 </div>
               )}
               {isParts && <span className="w-full text-sm text-muted">{saveTo ? <>Add a color option to <b className="text-ink">{saveTo.name}</b>. Name it:</> : <>What is it? This saves where each part is. Then pick yarn and save again to add color options.</>}</span>}

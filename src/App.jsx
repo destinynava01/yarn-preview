@@ -35,6 +35,7 @@ export default function App() {
   const [skipBrands, setSkipBrands] = useStored('surprise-skip-brands', ['Caron']) // brands Surprise me leaves out
   const [looks, setLooks] = useStored('looks', [])
   const [current, setCurrent] = useStored('current-pattern', null)
+  const [savedPatterns, setSavedPatterns] = useStored('saved-patterns', {}) // Saved: a picture's key -> its pattern in the library ('' = none)
   const [savedTypes, setSavedTypes] = useStored('saved-types', {}) // Saved: a picture's key -> what it is ['fidget', …]
   const [savedVariants, setSavedVariants] = useStored('saved-variants', {}) // Saved: a picture's key -> the one it's a variant of
   const [work, setWork] = useStored('work', {}) // per pattern: the yarn picked for each color / part
@@ -175,10 +176,10 @@ export default function App() {
       const piece = pieceOf(look)
       const saved = piece ? await loadLookParts(piece).catch(() => null) : null
       savePattern(saved ? { id: pattern.id, mode: 'parts', mask: saved.mask, parts: saved.parts, pieceId: saved.id } : { id: pattern.id, mode: 'parts' })
-      setWork((prev) => ({ ...prev, [pattern.id]: { ...prev[pattern.id], partMapping: look.mapping.slice(1), partShading: look.shading, eyeChoice: look.eye ?? null } }))
+      setWork((prev) => ({ ...prev, [pattern.id]: { ...prev[pattern.id], partMapping: look.mapping.slice(1), partShading: look.shading, eyeChoice: look.eye ?? null, fromLook: look.base ? null : look.id } }))
     } else {
       savePattern({ id: pattern.id, mode: 'color', palette: look.palette })
-      setWork((prev) => ({ ...prev, [pattern.id]: { ...prev[pattern.id], mapping: look.mapping, shading: look.shading } }))
+      setWork((prev) => ({ ...prev, [pattern.id]: { ...prev[pattern.id], mapping: look.mapping, shading: look.shading, fromLook: look.id } }))
     }
     setCurrent(pattern.id)
     window.location.hash = '#/picture'
@@ -210,9 +211,10 @@ export default function App() {
         {!loaded ? <p className="py-20 text-center text-muted">Loading…</p>
           : page === 'materials' ? <Materials eyes={eyes} setEyes={setEyes} materials={materials} setMaterials={setMaterials} />
           : page === 'makes' ? <Makes makes={makes} setMakes={setMakes} library={library} setLibrary={setLibrary} yarns={yarns} eyes={eyes} materials={materials} looks={looks} patterns={patterns} />
-          : page === 'looks' ? <Looks looks={looks} setLooks={setLooks} makes={makes} setMakes={setMakes} savedVariants={savedVariants} setSavedVariants={setSavedVariants} savedTypes={savedTypes} setSavedTypes={setSavedTypes} patterns={patterns} yarns={yarns} eyes={eyes} openLook={openLook} open={sub ?? null} />
+          : page === 'looks' ? <Looks looks={looks} setLooks={setLooks} makes={makes} setMakes={setMakes} savedVariants={savedVariants} setSavedVariants={setSavedVariants} savedTypes={savedTypes} setSavedTypes={setSavedTypes} savedPatterns={savedPatterns} setSavedPatterns={setSavedPatterns} library={library} setLibrary={setLibrary} patterns={patterns} yarns={yarns} eyes={eyes} openLook={openLook} open={sub ?? null} />
             : page === 'picture' ? <Preview patterns={patterns} savePattern={savePattern} removePattern={removePattern} yarns={yarns} yarnPhotos={yarnPhotos} eyes={eyes} skipBrands={skipBrands}
-              current={current} setCurrent={setCurrent} work={work} setWork={setWork} looks={looks} addLook={(l) => setLooks((prev) => [l, ...prev])} />
+              current={current} setCurrent={setCurrent} work={work} setWork={setWork} looks={looks} addLook={(l) => setLooks((prev) => [l, ...prev])}
+              updateLook={(id, changes) => setLooks((prev) => prev.map((l) => (l.id === id ? { ...l, ...changes } : l)))} />
               : <Stash yarns={yarns} setYarns={setYarns} yarnPhotos={yarnPhotos} setYarnPhoto={setYarnPhoto} skipBrands={skipBrands} setSkipBrands={setSkipBrands} />}
       </main>
 
