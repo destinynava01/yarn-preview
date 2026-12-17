@@ -303,7 +303,13 @@ function MakeCard({ make, tilt, pattern, yarnsById, eyes, materials, look, patte
         <button type="button" onClick={onOpen} className="group relative block aspect-square w-full overflow-hidden bg-page" aria-expanded={open}
           aria-label={open ? `Roll up ${make.name}` : `Unravel ${make.name}: the ones I made`}>
           {look ? <LookImage look={look} patterns={patterns} yarnsById={yarnsById} eyes={eyes} />
-            : photo ? <img src={photo} alt={make.name} className="h-full w-full object-cover" />
+            : photo ? (
+              // the whole photo (a long fish stays whole), over a soft blur of itself to fill the square
+              <>
+                <img src={photo} alt="" aria-hidden className="absolute inset-0 h-full w-full scale-110 object-cover opacity-60 blur-md" />
+                <img src={photo} alt={make.name} className="relative h-full w-full object-contain" />
+              </>
+            )
               : <span className="flex h-full items-center justify-center text-5xl">🧶</span>}
           <span className="absolute bottom-1.5 left-1.5 rounded-full bg-white/90 px-2 py-0.5 text-xs text-ink shadow-sm transition group-hover:bg-white">
             {open ? '\u25b4 roll up' : count ? `\u{1F9F6} ${count} made` : '\u{1F9F6} the ones I made'}
