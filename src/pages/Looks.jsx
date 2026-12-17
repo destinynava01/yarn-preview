@@ -1,13 +1,14 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { getPixels, labelPixels, paint, partColors } from '../color'
-import { Button, Card, Swatch } from '../components/ui'
+import { Button, Card, Modal, Swatch } from '../components/ui'
 import EyeIcon from '../components/EyeIcon'
 import { forgetLookParts, loadLookParts, pieceOf } from '../store'
 import { drawEyes } from '../eyes'
 
 // Saved: one card per pattern you saved. Click one to see all of its color options side by side.
 // `open` is the pattern being looked at (from the address, #/looks/<key>), or null for all of them.
-export default function Looks({ looks, setLooks, patterns, yarns, eyes, openLook, open }) {
+export default function Looks({ looks, setLooks, savedVariants = {}, setSavedVariants, patterns, yarns, eyes, openLook, open }) {
+  const [editing, setEditing] = useState(null) // a picture being renamed or marked as a variant
   const yarnsById = useMemo(() => Object.fromEntries(yarns.map((yn) => [yn.id, yn])), [yarns])
   const shown = looks.filter((l) => patterns.some((p) => p.id === l.patternId))
 
@@ -24,9 +25,34 @@ export default function Looks({ looks, setLooks, patterns, yarns, eyes, openLook
     g.options = g.piece ? g.looks.filter((l) => !l.base) : g.looks // the first save of a piece only marked its parts
     g.name = g.looks.find((l) => l.pieceName)?.pieceName ?? g.looks.at(-1).name
   }
+  // variants: a picture marked as a variant of a main one (not of another variant) sits right after it
+  const byKey = Object.fromEntries(groups.map((g) => [g.key, g]))
+  const mainOf = (g) => { const m = savedVariants[g.key]; return m && m !== g.key && byKey[m] && !byKey[savedVariants[m]] ? byKey[m] : null }
+  for (const g of groups) g.main = mainOf(g)
+  const ordered = groups.filter((g) => !g.main).flatMap((g) => [g, ...groups.filter((v) => v.main === g)])
+
+  // a new name goes on every save of the picture (a painted photo's saves all carry its name), and its variant mark
+  function saveGroup(g, { name, variantOf }) {
+    const keys = new Set(g.looks.map((l) => l.id))
+    setLooks((prev) => prev.map((l) => (!keys.has(l.id) ? l : g.piece ? { ...l, pieceName: name } : { ...l, name })))
+    setSavedVariants((prev) => { const next = { ...prev }; if (variantOf) next[g.key] = variantOf; else delete next[g.key]; return next })
+    setEditing(null)
+  }
+  const editor = editing && (
+    <GroupEditor group={editing} mains={groups.filter((g) => g !== editing && !g.main)} hasVariants={groups.some((v) => v.main === editing)}
+      variantOf={editing.main?.key ?? ''} onSave={(v) => saveGroup(editing, v)} onClose={() => setEditing(null)} />
+  )
 
   const current = open && groups.find((g) => g.key === open)
-  if (current) return <PatternPage group={current} yarnsById={yarnsById} eyes={eyes} openLook={openLook} setLooks={setLooks} />
+  if (current) {
+    return (
+      <>
+        <PatternPage group={current} variants={groups.filter((v) => v.main === current)} yarnsById={yarnsById} eyes={eyes} openLook={openLook} setLooks={setLooks}
+          onEdit={() => setEditing(current)} />
+        {editor}
+      </>
+    )
+  }
 
   return (
     <>
@@ -38,12 +64,14 @@ export default function Looks({ looks, setLooks, patterns, yarns, eyes, openLook
         <Card className="mt-6 py-14 text-center text-muted">Nothing saved yet. In the Picture tool, paint the parts of your photo and press <b>💾 Save</b>.</Card>
       )}
       <div className="mt-8 grid gap-7 sm:grid-cols-2 lg:grid-cols-3">
-        {groups.map((g, i) => (
-          <a key={g.key} href={`#/looks/${g.key}`} className="group relative block transition hover:-translate-y-1" style={{ rotate: `${[-1, 0.8, -0.4][i % 3]}deg` }}>
+        {ordered.map((g, i) => (
+          <div key={g.key} className="relative transition hover:-translate-y-1" style={{ rotate: `${[-1, 0.8, -0.4][i % 3]}deg` }}>
+          <a href={`#/looks/${g.key}`} className="group block h-full">
             <span className="absolute -top-3 left-1/2 z-10 h-6 w-20 -translate-x-1/2 rotate-[-3deg] bg-[#f3e6b6]/80 shadow-sm" aria-hidden />
-            <Card className="flex h-full flex-col">
+            <Card className={`flex h-full flex-col ${g.main ? 'border-l-4 border-l-accent/40' : ''}`}>
               <GroupPicture group={g} look={g.options[0] ?? null} yarnsById={yarnsById} eyes={eyes} />
-              <h2 className="mt-3 font-hand text-3xl leading-none group-hover:text-accent">{g.name}</h2>
+              <h2 className="mt-3 pr-8 font-hand text-3xl leading-none group-hover:text-accent">{g.name}</h2>
+              {g.main && <p className="mt-1 text-xs text-accent">{'↳'} a variant of {g.main.name}</p>}
               <p className="mt-1 text-sm text-muted">
                 {g.piece ? (g.options.length ? `${g.options.length} color option${g.options.length === 1 ? '' : 's'}` : 'No color options yet') : 'Chart'}
               </p>
@@ -57,17 +85,57 @@ export default function Looks({ looks, setLooks, patterns, yarns, eyes, openLook
               </div>
             </Card>
           </a>
+          <button type="button" onClick={() => setEditing(g)} title="Rename, or mark as a variant"
+            className="absolute bottom-4 right-4 flex h-8 w-8 items-center justify-center rounded-full border border-[#d9c7ab] bg-[#fffaf2] text-sm shadow-sm hover:text-accent"
+            aria-label={`Edit ${g.name}`}>{'✎'}</button>
+          </div>
         ))}
       </div>
+      {editor}
     </>
+  )
+}
+
+// Rename a saved picture, or mark it as a variant of another (5 color star bag of Star bag)
+function GroupEditor({ group, mains, hasVariants, variantOf, onSave, onClose }) {
+  const [name, setName] = useState(group.name)
+  const [main, setMain] = useState(variantOf)
+  const field = 'mt-1 w-full rounded-xl border border-line bg-page px-3 py-2 font-normal outline-none focus:border-accent'
+  function save(e) {
+    e.preventDefault()
+    if (!name.trim()) return
+    onSave({ name: name.trim(), variantOf: main || null })
+  }
+  return (
+    <Modal title={`Edit ${group.name}`} onClose={onClose}>
+      <form onSubmit={save} className="space-y-4">
+        <label className="block text-sm font-medium">Name
+          <input autoFocus required value={name} onChange={(e) => setName(e.target.value)} className={field} />
+        </label>
+        <label className="block text-sm font-medium">A variant of <span className="font-normal text-muted">(optional)</span>
+          {hasVariants
+            ? <span className="mt-1 block text-xs font-normal text-muted">Other pictures are variants of this one, so it can&apos;t be a variant itself.</span>
+            : (
+              <select value={main} onChange={(e) => setMain(e.target.value)} className={field}>
+                <option value="">Its own pattern</option>
+                {[...mains].sort((a, b) => a.name.localeCompare(b.name)).map((g) => <option key={g.key} value={g.key}>{g.name}</option>)}
+              </select>
+            )}
+        </label>
+        <div className="flex gap-2 pt-2">
+          <Button type="submit">Save</Button>
+          <Button variant="quiet" onClick={onClose}>Cancel</Button>
+        </div>
+      </form>
+    </Modal>
   )
 }
 
 const used = (l, yarnsById) => [...new Set(l.mapping.filter(Boolean))].filter((id) => yarnsById[id])
 
 // One saved pattern: the photo as it is, then every color option side by side
-function PatternPage({ group, yarnsById, eyes, openLook, setLooks }) {
-  const { options, piece, pattern, name } = group
+function PatternPage({ group, variants = [], yarnsById, eyes, openLook, setLooks, onEdit }) {
+  const { options, piece, pattern, name, main } = group
   function removeOption(look) {
     if (!confirm(`Delete "${look.name}"?`)) return
     setLooks((prev) => prev.filter((l) => l.id !== look.id))
@@ -92,9 +160,14 @@ function PatternPage({ group, yarnsById, eyes, openLook, setLooks }) {
         <div>
           <h1 className="font-display text-4xl font-bold">{name}</h1>
           <p className="mt-1 text-muted">{piece ? `${options.length} color option${options.length === 1 ? '' : 's'}` : 'Chart'} · from {pattern.name}</p>
+          {main && <p className="mt-1 text-sm text-muted">{'↳'} a variant of <a href={`#/looks/${main.key}`} className="text-accent hover:underline">{main.name}</a></p>}
+          {variants.length > 0 && (
+            <p className="mt-1 text-sm text-muted">variants: {variants.map((v, i) => <span key={v.key}>{i ? ', ' : ''}<a href={`#/looks/${v.key}`} className="text-accent hover:underline">{v.name}</a></span>)}</p>
+          )}
         </div>
         <div className="flex gap-2">
           <Button onClick={() => openLook(start)}>{piece ? '✨ Try new colors' : 'Open'}</Button>
+          <Button variant="outline" onClick={onEdit}>{'✎'} Edit</Button>
           <Button variant="quiet" onClick={removeAll}>Delete</Button>
         </div>
       </header>

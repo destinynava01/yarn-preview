@@ -343,7 +343,9 @@ export default function Preview({ patterns, savePattern, removePattern, yarns, y
     if (!isParts || !maskReady || !pattern.pieceId) return
     const piece = await loadLookParts(pattern.pieceId).catch(() => null)
     const same = piece && piece.mask.length === mask.data.length && piece.parts.length === parts.length && piece.mask.every((v, i) => v === mask.data[i])
-    if (same) setSaveTo({ ...piece, name: piece.name ?? looks.find((l) => pieceOf(l) === piece.id)?.name ?? pattern.name })
+    // its name as the saves carry it (renamed on Saved), else as the parts were first saved
+    const mine = looks.filter((l) => pieceOf(l) === piece.id)
+    if (same) setSaveTo({ ...piece, name: mine.find((l) => l.pieceName)?.pieceName ?? piece.name ?? mine[0]?.name ?? pattern.name })
   }
   const optionsInPiece = saveTo ? looks.filter((l) => pieceOf(l) === saveTo.id && !l.base).length : 0
 
