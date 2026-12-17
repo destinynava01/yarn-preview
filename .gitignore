@@ -22,3 +22,7 @@ dist-ssr
 *.njsproj
 *.sln
 *.sw?
+
+# Showcases downloaded here (named after their title; full of your photos), but not the site's own page
+/*.html
+!/index.html
