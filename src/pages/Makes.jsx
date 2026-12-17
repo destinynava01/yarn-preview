@@ -32,7 +32,11 @@ export default function Makes({ makes, setMakes, library, setLibrary, yarns, eye
   const yarnsById = useMemo(() => Object.fromEntries(yarns.map((yn) => [yn.id, yn])), [yarns])
   const has = (text) => !search || text.toLowerCase().includes(search.toLowerCase())
   const infoText = (m) => Object.values(m.photoInfo ?? {}).map((x) => `${x.name ?? ''} ${x.variant ?? ''} ${x.savingFor ?? ''} ${x.notes ?? ''}`).join(' ')
-  const shownMakes = makes.filter((m) => has(`${m.name} ${m.notes ?? ''} ${library.find((p) => p.id === m.patternId)?.name ?? ''} ${infoText(m)}`))
+  // makes by what their pattern is (a fidget, a plushie…)
+  const [makeType, setMakeType] = useState(null)
+  const makeTypes = (m) => { const p = library.find((x) => x.id === m.patternId); return p ? typesOf(p, library) : [] }
+  const typesInMakes = TYPES.filter(([t]) => makes.some((m) => makeTypes(m).includes(t)))
+  const shownMakes = makes.filter((m) => (!makeType || makeTypes(m).includes(makeType)) && has(`${m.name} ${m.notes ?? ''} ${library.find((p) => p.id === m.patternId)?.name ?? ''} ${infoText(m)}`))
   // the pattern library by family: each pattern followed by its variants, filtered by family and by kind
   const [family, setFamily] = useState(null) // a base pattern's id: it and its variants
   const [kind, setKind] = useState(null) // 'pdf' | 'video' | 'link'
@@ -120,6 +124,16 @@ export default function Makes({ makes, setMakes, library, setLibrary, yarns, eye
           <Button onClick={() => setEditingMake({ make: { id: uid(), name: '', qty: 1, photoIds: [], lookId: null, patternId: null, yarnIds: [], materials: [], notes: '', created: Date.now() }, isNew: true })}>+ Add something I made</Button>
         </div>
       </header>
+
+      {typesInMakes.length > 0 && (
+        <div className="mt-5 flex flex-wrap items-center gap-2 text-sm" role="group" aria-label="Filter makes by pattern type">
+          <Chip on={!makeType} onClick={() => setMakeType(null)}>All</Chip>
+          {typesInMakes.map(([t, icon, label]) => (
+            <Chip key={t} on={makeType === t} onClick={() => setMakeType(makeType === t ? null : t)}>{icon} {label}</Chip>
+          ))}
+        </div>
+      )}
+      {makes.length > 0 && !shownMakes.length && <p className="mt-6 text-center text-muted">No makes match.</p>}
 
       {/* things made, as pinned-up pictures; click one to unravel the photos of the ones you made */}
       <div className="mt-8 grid grid-flow-row-dense gap-7 sm:grid-cols-2 lg:grid-cols-4">
