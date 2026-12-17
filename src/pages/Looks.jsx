@@ -186,12 +186,24 @@ function PatternPage({ group, variants = [], yarnsById, eyes, openLook, setLooks
             <Card key={l.id} className="flex flex-col">
               <GroupPicture group={group} look={l} yarnsById={yarnsById} eyes={eyes} />
               <h2 className="mt-3 font-hand text-2xl leading-none">{l.name}</h2>
-              <ul className="mt-2 space-y-1 text-sm">
-                {used(l, yarnsById).map((id) => (
-                  <li key={id} className="flex items-center gap-2"><Swatch yarn={yarnsById[id]} className="h-5 w-5" />{yarnsById[id].name}</li>
-                ))}
-                {eye && <li className="flex items-center gap-2"><EyeIcon eye={eye} size={20} />{eye.name} eyes</li>}
-              </ul>
+              {/* the yarn, rolled up to a row of swatches; open it for their names */}
+              <details className="group/yarn mt-2 text-sm">
+                <summary className="flex cursor-pointer list-none items-center gap-1.5 [&::-webkit-details-marker]:hidden"
+                  title="Show the yarn names">
+                  <span className="flex -space-x-1">
+                    {used(l, yarnsById).map((id) => <Swatch key={id} yarn={yarnsById[id]} className="h-5 w-5 rounded-full! ring-2 ring-card" />)}
+                  </span>
+                  {eye && <EyeIcon eye={eye} size={18} />}
+                  <span className="ml-1 text-xs text-muted group-open/yarn:hidden">{'▾'} yarn</span>
+                  <span className="ml-1 hidden text-xs text-muted group-open/yarn:inline">{'▴'} hide</span>
+                </summary>
+                <ul className="mt-2 space-y-1">
+                  {used(l, yarnsById).map((id) => (
+                    <li key={id} className="flex items-center gap-2"><Swatch yarn={yarnsById[id]} className="h-5 w-5" />{yarnsById[id].name}</li>
+                  ))}
+                  {eye && <li className="flex items-center gap-2"><EyeIcon eye={eye} size={20} />{eye.name} eyes</li>}
+                </ul>
+              </details>
               <div className="mt-auto flex gap-2 pt-3">
                 <Button variant="outline" className="flex-1" onClick={() => openLook(l)}>Open</Button>
                 <Button variant="quiet" onClick={() => removeOption(l)}>Delete</Button>
