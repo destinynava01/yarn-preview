@@ -4,6 +4,7 @@ import MaterialIcon from '../components/MaterialIcon'
 import { asEye, findMaterial, materialRef } from '../materials'
 import { forgetFile, keepFile, loadFile, uid, useFileUrl, useStored } from '../store'
 import { money } from '../makes'
+import { TYPES } from '../types'
 import LookImage from '../components/LookImage'
 import { lookToDataUrl } from '../drawLook'
 import { SHOWCASE_DEFAULTS, buildShowcase } from '../showcase'
@@ -280,7 +281,6 @@ function youTubeId(url) {
 }
 
 // What a pattern makes (a pattern can be more than one: a fidget plushie)
-const TYPES = [['fidget', '\u{1F300}', 'Fidget'], ['plushie', '\u{1F9F8}', 'Plushie'], ['scrunchie', '\u{1F380}', 'Scrunchie'], ['clothing', '\u{1F455}', 'Clothing'], ['bag', '\u{1F45C}', 'Bag']]
 // A pattern's types; a variant with none of its own takes its main pattern's
 const typesOf = (p, library) => (p.types?.length ? p.types : library.find((x) => x.id === p.variantOf && x.id !== p.id)?.types ?? [])
 

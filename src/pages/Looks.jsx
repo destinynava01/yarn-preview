@@ -4,10 +4,11 @@ import { Button, Card, Modal, Swatch } from '../components/ui'
 import EyeIcon from '../components/EyeIcon'
 import { forgetLookParts, loadLookParts, pieceOf, uid, useStored } from '../store'
 import { drawEyes } from '../eyes'
+import { TYPES } from '../types'
 
 // Saved: one card per pattern you saved. Click one to see all of its color options side by side.
 // `open` is the pattern being looked at (from the address, #/looks/<key>), or null for all of them.
-export default function Looks({ looks, setLooks, makes = [], setMakes, savedVariants = {}, setSavedVariants, patterns, yarns, eyes, openLook, open }) {
+export default function Looks({ looks, setLooks, makes = [], setMakes, savedVariants = {}, setSavedVariants, savedTypes = {}, setSavedTypes, patterns, yarns, eyes, openLook, open }) {
   const [editing, setEditing] = useState(null) // a picture being renamed or marked as a variant
   const [unfolded, setUnfolded] = useState(() => new Set()) // main pictures showing their variants
   const yarnsById = useMemo(() => Object.fromEntries(yarns.map((yn) => [yn.id, yn])), [yarns])
@@ -32,19 +33,26 @@ export default function Looks({ looks, setLooks, makes = [], setMakes, savedVari
   for (const g of groups) g.main = mainOf(g)
   // variants are folded under their main picture until you open them
   for (const g of groups) g.variants = groups.filter((v) => v.main === g)
-  const ordered = groups.filter((g) => !g.main).flatMap((g) => [g, ...(unfolded.has(g.key) ? g.variants : [])])
+  // what each is (fidget, bag…); a variant with none of its own goes by its main picture's
+  for (const g of groups) g.types = savedTypes[g.key]?.length ? savedTypes[g.key] : (g.main && savedTypes[g.main.key]) || []
+  const [type, setType] = useState(null) // the type being shown; while on, variants show unfolded so matches aren't hidden
+  const typesInUse = TYPES.filter(([t]) => groups.some((g) => g.types.includes(t)))
+  const ordered = groups.filter((g) => !g.main)
+    .flatMap((g) => [g, ...(type || unfolded.has(g.key) ? g.variants : [])])
+    .filter((g) => !type || g.types.includes(type))
   const fold = (g) => setUnfolded((prev) => { const next = new Set(prev); if (next.has(g.key)) next.delete(g.key); else next.add(g.key); return next })
 
   // a new name goes on every save of the picture (a painted photo's saves all carry its name), and its variant mark
-  function saveGroup(g, { name, variantOf }) {
+  function saveGroup(g, { name, variantOf, types }) {
     const keys = new Set(g.looks.map((l) => l.id))
     setLooks((prev) => prev.map((l) => (!keys.has(l.id) ? l : g.piece ? { ...l, pieceName: name } : { ...l, name })))
     setSavedVariants((prev) => { const next = { ...prev }; if (variantOf) next[g.key] = variantOf; else delete next[g.key]; return next })
+    setSavedTypes((prev) => { const next = { ...prev }; if (types.length) next[g.key] = types; else delete next[g.key]; return next })
     setEditing(null)
   }
   const editor = editing && (
     <GroupEditor group={editing} mains={groups.filter((g) => g !== editing && !g.main)} hasVariants={groups.some((v) => v.main === editing)}
-      variantOf={editing.main?.key ?? ''} onSave={(v) => saveGroup(editing, v)} onClose={() => setEditing(null)} />
+      variantOf={editing.main?.key ?? ''} types={savedTypes[editing.key] ?? []} onSave={(v) => saveGroup(editing, v)} onClose={() => setEditing(null)} />
   )
 
   const current = open && groups.find((g) => g.key === open)
@@ -64,6 +72,17 @@ export default function Looks({ looks, setLooks, makes = [], setMakes, savedVari
         <h1 className="font-display text-4xl font-bold">Saved</h1>
         <p className="mt-1 text-muted">Your patterns. Click one to see all its color options.</p>
       </header>
+      {typesInUse.length > 0 && (
+        <div className="mt-5 flex flex-wrap gap-2 text-sm" role="group" aria-label="Filter by what it is">
+          {[[null, '', 'All'], ...typesInUse].map(([t, icon, label]) => (
+            <button key={label} type="button" onClick={() => setType(t)} aria-pressed={type === t}
+              className={`rounded-full border px-3 py-1 transition ${type === t ? 'border-accent bg-accent text-white' : 'border-line bg-card hover:border-accent hover:text-accent'}`}>
+              {icon && `${icon} `}{label}
+            </button>
+          ))}
+        </div>
+      )}
+      {type && !ordered.length && <p className="mt-8 text-center text-muted">Nothing saved is marked that.</p>}
       {groups.length === 0 && (
         <Card className="mt-6 py-14 text-center text-muted">Nothing saved yet. In the Picture tool, paint the parts of your photo and press <b>💾 Save</b>.</Card>
       )}
@@ -74,7 +93,9 @@ export default function Looks({ looks, setLooks, makes = [], setMakes, savedVari
             <span className="absolute -top-3 left-1/2 z-10 h-6 w-20 -translate-x-1/2 rotate-[-3deg] bg-[#f3e6b6]/80 shadow-sm" aria-hidden />
             <Card className={`flex h-full flex-col ${g.main ? 'border-l-4 border-l-accent/40' : ''}`}>
               <GroupPicture group={g} look={g.options[0] ?? null} yarnsById={yarnsById} eyes={eyes} />
-              <h2 className="mt-3 pr-8 font-hand text-3xl leading-none group-hover:text-accent">{g.name}</h2>
+              <h2 className="mt-3 pr-8 font-hand text-3xl leading-none group-hover:text-accent">{g.name}
+                {g.types.map((t) => { const [, icon, label] = TYPES.find((x) => x[0] === t) ?? []; return icon && <span key={t} className="ml-2 align-middle font-sans text-base" title={label}>{icon}</span> })}
+              </h2>
               {g.main && <p className="mt-1 text-xs text-accent">{'↳'} a variant of {g.main.name}</p>}
               <p className="mt-1 text-sm text-muted">
                 {g.piece ? (g.options.length ? `${g.options.length} color option${g.options.length === 1 ? '' : 's'}` : 'No color options yet') : 'Chart'}
@@ -89,13 +110,13 @@ export default function Looks({ looks, setLooks, makes = [], setMakes, savedVari
               </div>
             </Card>
           </a>
-          {g.variants.length > 0 && (
+          {g.variants.length > 0 && !type && (
             <button type="button" onClick={() => fold(g)} aria-expanded={unfolded.has(g.key)}
               className="absolute bottom-4 right-14 flex h-8 items-center rounded-full border border-[#d9c7ab] bg-[#fffaf2] px-3 text-xs shadow-sm hover:text-accent">
               {unfolded.has(g.key) ? '\u25b4 hide variants' : `\u25b8 ${g.variants.length} variant${g.variants.length === 1 ? '' : 's'}`}
             </button>
           )}
-          <button type="button" onClick={() => setEditing(g)} title="Rename, or mark as a variant"
+          <button type="button" onClick={() => setEditing(g)} title="Rename, say what it is, or mark as a variant"
             className="absolute bottom-4 right-4 flex h-8 w-8 items-center justify-center rounded-full border border-[#d9c7ab] bg-[#fffaf2] text-sm shadow-sm hover:text-accent"
             aria-label={`Edit ${g.name}`}>{'✎'}</button>
           </div>
@@ -107,14 +128,15 @@ export default function Looks({ looks, setLooks, makes = [], setMakes, savedVari
 }
 
 // Rename a saved picture, or mark it as a variant of another (5 color star bag of Star bag)
-function GroupEditor({ group, mains, hasVariants, variantOf, onSave, onClose }) {
+function GroupEditor({ group, mains, hasVariants, variantOf, types: startTypes = [], onSave, onClose }) {
   const [name, setName] = useState(group.name)
   const [main, setMain] = useState(variantOf)
+  const [types, setTypes] = useState(startTypes)
   const field = 'mt-1 w-full rounded-xl border border-line bg-page px-3 py-2 font-normal outline-none focus:border-accent'
   function save(e) {
     e.preventDefault()
     if (!name.trim()) return
-    onSave({ name: name.trim(), variantOf: main || null })
+    onSave({ name: name.trim(), variantOf: main || null, types })
   }
   return (
     <Modal title={`Edit ${group.name}`} onClose={onClose}>
@@ -122,6 +144,21 @@ function GroupEditor({ group, mains, hasVariants, variantOf, onSave, onClose }) 
         <label className="block text-sm font-medium">Name
           <input autoFocus required value={name} onChange={(e) => setName(e.target.value)} className={field} />
         </label>
+        <fieldset>
+          <legend className="text-sm font-medium">What it is <span className="font-normal text-muted">(pick any)</span></legend>
+          <div className="mt-1 flex flex-wrap gap-2 text-sm">
+            {TYPES.map(([t, icon, label]) => {
+              const on = types.includes(t)
+              return (
+                <button key={t} type="button" aria-pressed={on} onClick={() => setTypes(on ? types.filter((x) => x !== t) : [...types, t])}
+                  className={`rounded-full border px-3 py-1 transition ${on ? 'border-accent bg-accent text-white' : 'border-line bg-card hover:border-accent hover:text-accent'}`}>
+                  {icon} {label}
+                </button>
+              )
+            })}
+          </div>
+          {main && !types.length && <span className="mt-1 block text-xs text-muted">Left empty, a variant goes by its main picture&apos;s.</span>}
+        </fieldset>
         <label className="block text-sm font-medium">A variant of <span className="font-normal text-muted">(optional)</span>
           {hasVariants
             ? <span className="mt-1 block text-xs font-normal text-muted">Other pictures are variants of this one, so it can&apos;t be a variant itself.</span>
