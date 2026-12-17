@@ -182,19 +182,22 @@ function PatternPage({ group, variants = [], yarnsById, eyes, openLook, setLooks
         </div>
       </header>
 
-      {/* the original and each color option as small pinned-up snapshots, like My makes */}
-      <div className="mt-8 grid grid-cols-2 gap-6 sm:grid-cols-3 lg:grid-cols-5">
-        {piece && (
-          <Snapshot index={0}>
-            <GroupPicture group={group} look={null} yarnsById={yarnsById} eyes={eyes} />
-            <h2 className="mt-2 truncate font-hand text-xl leading-none">The original</h2>
-            <p className="mt-1 text-xs text-muted">Your photo, as it is.</p>
-          </Snapshot>
-        )}
+      {/* the original, as big as before, on its own: it's your photo, not one of the color options */}
+      {piece && (
+        <Card className="mt-6 flex flex-col sm:w-1/2 lg:w-1/3">
+          <GroupPicture group={group} look={null} yarnsById={yarnsById} eyes={eyes} />
+          <h2 className="mt-3 font-hand text-2xl leading-none">The original</h2>
+          <p className="mt-1 text-xs text-muted">Your photo, as it is.</p>
+        </Card>
+      )}
+
+      {/* each color option as a small pinned-up snapshot, like My makes */}
+      {piece && options.length > 0 && <h2 className="mt-8 font-display text-2xl font-bold">Color options</h2>}
+      <div className="mt-6 grid grid-cols-2 gap-6 sm:grid-cols-3 lg:grid-cols-5">
         {options.map((l, i) => {
           const eye = eyes.find((e) => e.id === l.eye)
           return (
-            <Snapshot key={l.id} index={i + 1}>
+            <Snapshot key={l.id} index={i}>
               <button type="button" onClick={() => openLook(l)} className="block w-full" aria-label={`Open ${l.name}`} title="Open in the Picture tool">
                 <GroupPicture group={group} look={l} yarnsById={yarnsById} eyes={eyes} />
               </button>
@@ -225,7 +228,7 @@ function PatternPage({ group, variants = [], yarnsById, eyes, openLook, setLooks
           )
         })}
         {piece && options.length === 0 && (
-          <Snapshot index={1}>
+          <Snapshot index={0}>
             <div className="flex flex-1 flex-col items-center justify-center py-6 text-center text-sm text-muted">
               <span className="text-3xl">{'\u{1F3A8}'}</span>
               <p className="mt-1">No color options yet.</p>
