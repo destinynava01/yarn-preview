@@ -58,9 +58,13 @@ export default function Makes({ makes, setMakes, library, setLibrary, yarns, eye
   const [type, setType] = useState(null) // 'fidget' | 'plushie' | …
   const families = useMemo(() => familiesOf(library), [library])
   const baseName = Object.fromEntries(families.flatMap((f) => f.variants.map((v) => [v.id, f.base.name])))
+  // variants fold under their main pattern until opened (or while a filter or search is on, so matches show)
+  const [unfolded, setUnfolded] = useState(() => new Set())
+  const filtering = Boolean(family || kind || type || search)
+  const fold = (id) => setUnfolded((prev) => { const next = new Set(prev); if (next.has(id)) next.delete(id); else next.add(id); return next })
   const shownPatterns = families
     .filter((f) => !family || f.base.id === family)
-    .flatMap((f) => [f.base, ...f.variants])
+    .flatMap((f) => [f.base, ...(filtering || unfolded.has(f.base.id) ? f.variants : [])])
     .filter((p) => (!kind || kindOf(p) === kind) && (!type || typesOf(p, library).includes(type)) && has(`${p.name} ${p.designer ?? ''} ${p.notes ?? ''} ${baseName[p.id] ?? ''}`))
   const types = TYPES.filter(([t]) => library.some((p) => typesOf(p, library).includes(t)))
   const kinds = [['pdf', '\u{1F4C4} PDF'], ['video', '▶ Video'], ['link', '\u{1F517} Link']].filter(([k]) => library.some((p) => kindOf(p) === k))
@@ -219,17 +223,25 @@ export default function Makes({ makes, setMakes, library, setLibrary, yarns, eye
             const of = baseName[p.id] // this one is a variant of that pattern
             const count = families.find((f) => f.base.id === p.id)?.variants.length ?? 0
             return (
-              <button key={p.id} type="button" onClick={() => setViewing(p)}
-                className={`stitched relative flex items-center gap-3 rounded-2xl border border-line bg-card p-4 text-left shadow-sm transition hover:-translate-y-0.5 hover:border-accent ${of ? 'border-l-4 border-l-accent/40' : ''}`}>
+              <div key={p.id} className="relative">
+              <button type="button" onClick={() => setViewing(p)}
+                className={`stitched relative flex h-full w-full items-center gap-3 rounded-2xl border border-line bg-card p-4 text-left shadow-sm transition hover:-translate-y-0.5 hover:border-accent ${of ? 'border-l-4 border-l-accent/40' : ''}`}>
                 <span className={`flex h-12 w-10 shrink-0 items-center justify-center rounded-md text-xl shadow-sm ${p.kind === 'pdf' ? 'bg-[#fdf3e7] ring-1 ring-[#e2c9a6]' : 'bg-[#2b2230] text-white'}`}>{p.kind === 'pdf' ? '📄' : video ? '▶' : '🔗'}</span>
                 <span className="min-w-0">
                   <span className="block truncate font-hand text-2xl leading-none">{p.name}
                     {typesOf(p, library).map((t) => { const [, icon, label] = TYPES.find((x) => x[0] === t) ?? []; return icon && <span key={t} className="ml-1.5 align-middle font-sans text-sm" title={label}>{icon}</span> })}
                   </span>
                   {of && <span className="block truncate text-xs text-accent">{'↳'} a variant of {of}</span>}
-                  <span className="block truncate text-xs text-muted">{[p.designer, p.kind === 'pdf' ? 'PDF' : video ? 'Video' : 'Link', count && `${count} variant${count === 1 ? '' : 's'}`, used && `used for ${used} make${used === 1 ? '' : 's'}`].filter(Boolean).join(' · ')}</span>
+                  <span className={`block truncate text-xs text-muted ${count && !filtering ? 'pr-24' : ''}`}>{[p.designer, p.kind === 'pdf' ? 'PDF' : video ? 'Video' : 'Link', used && `used for ${used} make${used === 1 ? '' : 's'}`].filter(Boolean).join(' · ')}</span>
                 </span>
               </button>
+              {count > 0 && !filtering && (
+                <button type="button" onClick={() => fold(p.id)} aria-expanded={unfolded.has(p.id)}
+                  className="absolute bottom-3 right-3 rounded-full border border-line bg-page px-2.5 py-0.5 text-xs text-muted hover:border-accent hover:text-accent">
+                  {unfolded.has(p.id) ? '\u25b4 hide variants' : `\u25b8 ${count} variant${count === 1 ? '' : 's'}`}
+                </button>
+              )}
+              </div>
             )
           })}
           {!library.length && <p className="col-span-full py-6 text-center text-muted">No patterns yet. Add a PDF, or paste the link to a video pattern.</p>}

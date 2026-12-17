@@ -9,6 +9,7 @@ import { drawEyes } from '../eyes'
 // `open` is the pattern being looked at (from the address, #/looks/<key>), or null for all of them.
 export default function Looks({ looks, setLooks, savedVariants = {}, setSavedVariants, patterns, yarns, eyes, openLook, open }) {
   const [editing, setEditing] = useState(null) // a picture being renamed or marked as a variant
+  const [unfolded, setUnfolded] = useState(() => new Set()) // main pictures showing their variants
   const yarnsById = useMemo(() => Object.fromEntries(yarns.map((yn) => [yn.id, yn])), [yarns])
   const shown = looks.filter((l) => patterns.some((p) => p.id === l.patternId))
 
@@ -29,7 +30,10 @@ export default function Looks({ looks, setLooks, savedVariants = {}, setSavedVar
   const byKey = Object.fromEntries(groups.map((g) => [g.key, g]))
   const mainOf = (g) => { const m = savedVariants[g.key]; return m && m !== g.key && byKey[m] && !byKey[savedVariants[m]] ? byKey[m] : null }
   for (const g of groups) g.main = mainOf(g)
-  const ordered = groups.filter((g) => !g.main).flatMap((g) => [g, ...groups.filter((v) => v.main === g)])
+  // variants are folded under their main picture until you open them
+  for (const g of groups) g.variants = groups.filter((v) => v.main === g)
+  const ordered = groups.filter((g) => !g.main).flatMap((g) => [g, ...(unfolded.has(g.key) ? g.variants : [])])
+  const fold = (g) => setUnfolded((prev) => { const next = new Set(prev); if (next.has(g.key)) next.delete(g.key); else next.add(g.key); return next })
 
   // a new name goes on every save of the picture (a painted photo's saves all carry its name), and its variant mark
   function saveGroup(g, { name, variantOf }) {
@@ -75,7 +79,7 @@ export default function Looks({ looks, setLooks, savedVariants = {}, setSavedVar
               <p className="mt-1 text-sm text-muted">
                 {g.piece ? (g.options.length ? `${g.options.length} color option${g.options.length === 1 ? '' : 's'}` : 'No color options yet') : 'Chart'}
               </p>
-              <div className="mt-2 flex flex-wrap gap-2">
+              <div className={`mt-2 flex flex-wrap gap-2 ${g.variants.length ? 'pr-40' : 'pr-10'}`}>
                 {g.options.slice(0, 6).map((l) => (
                   <span key={l.id} className="flex -space-x-1.5" title={l.name}>
                     {used(l, yarnsById).map((id) => <Swatch key={id} yarn={yarnsById[id]} className="h-5 w-5 rounded-full! ring-2 ring-card" />)}
@@ -85,6 +89,12 @@ export default function Looks({ looks, setLooks, savedVariants = {}, setSavedVar
               </div>
             </Card>
           </a>
+          {g.variants.length > 0 && (
+            <button type="button" onClick={() => fold(g)} aria-expanded={unfolded.has(g.key)}
+              className="absolute bottom-4 right-14 flex h-8 items-center rounded-full border border-[#d9c7ab] bg-[#fffaf2] px-3 text-xs shadow-sm hover:text-accent">
+              {unfolded.has(g.key) ? '\u25b4 hide variants' : `\u25b8 ${g.variants.length} variant${g.variants.length === 1 ? '' : 's'}`}
+            </button>
+          )}
           <button type="button" onClick={() => setEditing(g)} title="Rename, or mark as a variant"
             className="absolute bottom-4 right-4 flex h-8 w-8 items-center justify-center rounded-full border border-[#d9c7ab] bg-[#fffaf2] text-sm shadow-sm hover:text-accent"
             aria-label={`Edit ${g.name}`}>{'✎'}</button>
