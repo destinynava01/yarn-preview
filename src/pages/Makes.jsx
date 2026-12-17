@@ -395,12 +395,14 @@ function HangingPhoto({ id, index, name, info = {}, onOpen }) {
   const url = useFileUrl(id)
   const caption = info.name || info.variant
   return (
-    <button type="button" onClick={onOpen} className="drop-in relative w-35 shrink-0 rounded-sm bg-white p-1.5 pb-1 text-left shadow-[0_4px_12px_rgba(80,50,20,0.2)] transition hover:-translate-y-1"
+    <button type="button" onClick={onOpen} className="drop-in relative flex shrink-0 flex-col rounded-sm bg-white p-1.5 pb-1 text-left shadow-[0_4px_12px_rgba(80,50,20,0.2)] transition hover:-translate-y-1"
       style={{ animationDelay: `${0.25 + index * 0.12}s`, rotate: `${[-4, 3, -2, 5, -3][index % 5]}deg` }}
       aria-label={`${caption ? `${caption}: ` : `This ${name}: `}${info.sold ? 'sold. ' : ''}See its details`}>
       <span className="absolute -top-2.5 left-1/2 z-10 h-5 w-2.5 -translate-x-1/2 rounded-[2px] bg-[#c99a5f] shadow-sm ring-1 ring-[#a07440]" aria-hidden />
-      <span className="relative block h-36 w-32 overflow-hidden bg-page">
-        {url && <img src={url} alt="" className={`h-full w-full object-cover ${info.sold ? 'saturate-[0.8]' : ''}`} />}
+      {/* the photo in its own shape (a long fish stays long), the same height as the others */}
+      <span className="relative block h-36 overflow-hidden bg-page">
+        {url ? <img src={url} alt="" className={`h-full w-auto min-w-24 max-w-72 object-cover ${info.sold ? 'saturate-[0.8]' : ''}`} />
+          : <span className="block h-full w-32" />}
         {info.sold && (
           <span className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 -rotate-12 rounded-md border-2 border-accent bg-white/80 px-2 py-0.5 text-center text-xs font-bold uppercase leading-tight tracking-widest text-accent">
             Sold{info.soldOn && <span className="block text-[9px] font-medium normal-case tracking-normal">{shortDate(info.soldOn)}</span>}
@@ -413,7 +415,7 @@ function HangingPhoto({ id, index, name, info = {}, onOpen }) {
           </span>
         )}
       </span>
-      <span className="block h-6 truncate px-0.5 pt-0.5 font-hand text-lg leading-6 text-ink">{caption ?? ''}</span>
+      <span className="block h-6 w-0 min-w-full truncate px-0.5 pt-0.5 font-hand text-lg leading-6 text-ink">{caption ?? ''}</span>
     </button>
   )
 }
@@ -451,7 +453,7 @@ function OneIMade({ make, photoId, library = [], yarns, yarnsById, onSave, onRem
             ? <div className="flex aspect-[4/5] flex-col items-center justify-center rounded-sm border-2 border-dashed border-line text-center text-sm text-muted"><span className="text-3xl">{'\u{1F3F7}️'}</span>Sold, photo let go</div>
             : (
               <button type="button" onClick={onBig} className="block w-full rotate-[-2deg] rounded-sm bg-white p-1.5 pb-3 shadow-[0_4px_12px_rgba(80,50,20,0.2)]" aria-label="See it bigger">
-                <span className="block aspect-[4/5] overflow-hidden bg-page">{url && <img src={url} alt="" className="h-full w-full object-cover" />}</span>
+                <span className="flex min-h-40 items-center justify-center bg-page">{url && <img src={url} alt="" className="max-h-[55dvh] w-full object-contain" />}</span>
               </button>
             )}
           {!gone && <p className="mt-2 text-center text-xs text-muted">Click the photo to see it bigger</p>}
