@@ -182,54 +182,69 @@ function PatternPage({ group, variants = [], yarnsById, eyes, openLook, setLooks
         </div>
       </header>
 
-      <div className="mt-6 grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
+      {/* the original and each color option as small pinned-up snapshots, like My makes */}
+      <div className="mt-8 grid grid-cols-2 gap-6 sm:grid-cols-3 lg:grid-cols-5">
         {piece && (
-          <Card className="flex flex-col">
+          <Snapshot index={0}>
             <GroupPicture group={group} look={null} yarnsById={yarnsById} eyes={eyes} />
-            <h2 className="mt-3 font-hand text-2xl leading-none">The original</h2>
+            <h2 className="mt-2 truncate font-hand text-xl leading-none">The original</h2>
             <p className="mt-1 text-xs text-muted">Your photo, as it is.</p>
-          </Card>
+          </Snapshot>
         )}
-        {options.map((l) => {
+        {options.map((l, i) => {
           const eye = eyes.find((e) => e.id === l.eye)
           return (
-            <Card key={l.id} className="flex flex-col">
-              <GroupPicture group={group} look={l} yarnsById={yarnsById} eyes={eyes} />
-              <h2 className="mt-3 font-hand text-2xl leading-none">{l.name}</h2>
+            <Snapshot key={l.id} index={i + 1}>
+              <button type="button" onClick={() => openLook(l)} className="block w-full" aria-label={`Open ${l.name}`} title="Open in the Picture tool">
+                <GroupPicture group={group} look={l} yarnsById={yarnsById} eyes={eyes} />
+              </button>
+              <h2 className="mt-2 truncate font-hand text-xl leading-none" title={l.name}>{l.name}</h2>
               {/* the yarn, rolled up to a row of swatches; open it for their names */}
-              <details className="group/yarn mt-2 text-sm">
-                <summary className="flex cursor-pointer list-none items-center gap-1.5 [&::-webkit-details-marker]:hidden"
+              <details className="group/yarn mt-1.5 text-xs">
+                <summary className="flex cursor-pointer list-none items-center gap-1 [&::-webkit-details-marker]:hidden"
                   title="Show the yarn names">
                   <span className="flex -space-x-1">
-                    {used(l, yarnsById).map((id) => <Swatch key={id} yarn={yarnsById[id]} className="h-5 w-5 rounded-full! ring-2 ring-card" />)}
+                    {used(l, yarnsById).map((id) => <Swatch key={id} yarn={yarnsById[id]} className="h-4 w-4 rounded-full! ring-2 ring-white" />)}
                   </span>
-                  {eye && <EyeIcon eye={eye} size={18} />}
-                  <span className="ml-1 text-xs text-muted group-open/yarn:hidden">{'▾'} yarn</span>
-                  <span className="ml-1 hidden text-xs text-muted group-open/yarn:inline">{'▴'} hide</span>
+                  {eye && <EyeIcon eye={eye} size={15} />}
+                  <span className="ml-0.5 text-muted group-open/yarn:hidden">{'\u25be'}</span>
+                  <span className="ml-0.5 hidden text-muted group-open/yarn:inline">{'\u25b4'}</span>
                 </summary>
-                <ul className="mt-2 space-y-1">
+                <ul className="mt-1.5 space-y-1">
                   {used(l, yarnsById).map((id) => (
-                    <li key={id} className="flex items-center gap-2"><Swatch yarn={yarnsById[id]} className="h-5 w-5" />{yarnsById[id].name}</li>
+                    <li key={id} className="flex items-center gap-1.5"><Swatch yarn={yarnsById[id]} className="h-4 w-4" /><span className="truncate">{yarnsById[id].name}</span></li>
                   ))}
-                  {eye && <li className="flex items-center gap-2"><EyeIcon eye={eye} size={20} />{eye.name} eyes</li>}
+                  {eye && <li className="flex items-center gap-1.5"><EyeIcon eye={eye} size={16} />{eye.name} eyes</li>}
                 </ul>
               </details>
-              <div className="mt-auto flex gap-2 pt-3">
-                <Button variant="outline" className="flex-1" onClick={() => openLook(l)}>Open</Button>
-                <Button variant="quiet" onClick={() => removeOption(l)}>Delete</Button>
+              <div className="mt-auto flex items-center gap-1 pt-2 text-xs">
+                <button type="button" onClick={() => openLook(l)} className="flex-1 rounded-full border border-line px-2 py-1 hover:border-accent hover:text-accent">Open</button>
+                <button type="button" onClick={() => removeOption(l)} className="rounded-full px-2 py-1 text-muted hover:text-accent">Delete</button>
               </div>
-            </Card>
+            </Snapshot>
           )
         })}
         {piece && options.length === 0 && (
-          <Card className="flex flex-col items-center justify-center py-10 text-center text-muted">
-            <span className="text-4xl">🎨</span>
-            <p className="mt-2">No color options yet.</p>
-            <Button className="mt-3" onClick={() => openLook(start)}>✨ Try new colors</Button>
-          </Card>
+          <Snapshot index={1}>
+            <div className="flex flex-1 flex-col items-center justify-center py-6 text-center text-sm text-muted">
+              <span className="text-3xl">{'\u{1F3A8}'}</span>
+              <p className="mt-1">No color options yet.</p>
+              <button type="button" onClick={() => openLook(start)} className="mt-2 rounded-full bg-accent px-3 py-1 text-xs text-white hover:brightness-110">{'\u2728'} Try new colors</button>
+            </div>
+          </Snapshot>
         )}
       </div>
     </>
+  )
+}
+
+// A small pinned-up snapshot card, tilted a little, like the cards on My makes
+function Snapshot({ index, children }) {
+  return (
+    <div className="relative transition hover:-translate-y-1" style={{ rotate: `${[-1.2, 0.8, -0.4, 1.1][index % 4]}deg` }}>
+      <span className="absolute -top-2 left-1/2 z-10 h-4 w-4 -translate-x-1/2 rounded-full bg-accent shadow ring-2 ring-white/70" aria-hidden />
+      <div className="flex h-full flex-col rounded-sm bg-white p-2 pb-2.5 shadow-[0_4px_14px_rgba(80,50,20,0.18)]">{children}</div>
+    </div>
   )
 }
 
