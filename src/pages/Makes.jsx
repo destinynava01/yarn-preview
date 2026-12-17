@@ -36,7 +36,12 @@ export default function Makes({ makes, setMakes, library, setLibrary, yarns, eye
   const [makeType, setMakeType] = useState(null)
   const makeTypes = (m) => { const p = library.find((x) => x.id === m.patternId); return p ? typesOf(p, library) : [] }
   const typesInMakes = TYPES.filter(([t]) => makes.some((m) => makeTypes(m).includes(t)))
-  const shownMakes = makes.filter((m) => (!makeType || makeTypes(m).includes(makeType)) && has(`${m.name} ${m.notes ?? ''} ${library.find((p) => p.id === m.patternId)?.name ?? ''} ${infoText(m)}`))
+  // and by the ones you made: any sold, any being saved for someone
+  const [status, setStatus] = useState(null) // 'sold' | 'saving'
+  const STATUSES = { sold: (x) => x.sold, saving: (x) => x.savingFor && !x.sold }
+  const hasStatus = (m, s) => Object.values(m.photoInfo ?? {}).some(STATUSES[s])
+  const statuses = [['sold', '\u{1F3F7}️ Sold'], ['saving', '\u{1F49D} Saving for someone']].filter(([s]) => makes.some((m) => hasStatus(m, s)))
+  const shownMakes = makes.filter((m) => (!makeType || makeTypes(m).includes(makeType)) && (!status || hasStatus(m, status)) && has(`${m.name} ${m.notes ?? ''} ${library.find((p) => p.id === m.patternId)?.name ?? ''} ${infoText(m)}`))
   // the pattern library by family: each pattern followed by its variants, filtered by family and by kind
   const [family, setFamily] = useState(null) // a base pattern's id: it and its variants
   const [kind, setKind] = useState(null) // 'pdf' | 'video' | 'link'
@@ -125,11 +130,15 @@ export default function Makes({ makes, setMakes, library, setLibrary, yarns, eye
         </div>
       </header>
 
-      {typesInMakes.length > 0 && (
-        <div className="mt-5 flex flex-wrap items-center gap-2 text-sm" role="group" aria-label="Filter makes by pattern type">
-          <Chip on={!makeType} onClick={() => setMakeType(null)}>All</Chip>
+      {(typesInMakes.length > 0 || statuses.length > 0) && (
+        <div className="mt-5 flex flex-wrap items-center gap-2 text-sm" role="group" aria-label="Filter makes">
+          <Chip on={!makeType && !status} onClick={() => { setMakeType(null); setStatus(null) }}>All</Chip>
           {typesInMakes.map(([t, icon, label]) => (
             <Chip key={t} on={makeType === t} onClick={() => setMakeType(makeType === t ? null : t)}>{icon} {label}</Chip>
+          ))}
+          {typesInMakes.length > 0 && statuses.length > 0 && <span className="mx-1 h-5 w-px bg-line" aria-hidden />}
+          {statuses.map(([s, label]) => (
+            <Chip key={s} on={status === s} onClick={() => setStatus(status === s ? null : s)}>{label}</Chip>
           ))}
         </div>
       )}
