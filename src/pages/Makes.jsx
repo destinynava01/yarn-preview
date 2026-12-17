@@ -2,9 +2,11 @@ import { useEffect, useMemo, useState } from 'react'
 import { Button, Card, Modal, Swatch } from '../components/ui'
 import MaterialIcon from '../components/MaterialIcon'
 import { asEye, findMaterial, materialRef } from '../materials'
-import { forgetFile, keepFile, uid, useFileUrl } from '../store'
+import { forgetFile, keepFile, loadFile, uid, useFileUrl, useStored } from '../store'
 import { money } from '../makes'
 import LookImage from '../components/LookImage'
+import { lookToDataUrl } from '../drawLook'
+import { SHOWCASE_DEFAULTS, buildShowcase } from '../showcase'
 
 // My makes: an inventory of the things you've made (photos, how many you have, the yarn and materials in them),
 // and your pattern library (PDFs, and video or web patterns), so each make can point at the pattern it's from.
@@ -26,6 +28,7 @@ export default function Makes({ makes, setMakes, library, setLibrary, yarns, eye
   const [search, setSearch] = useState('')
   const [openId, setOpenId] = useState(null) // the make unravelled to show the ones you made
   const [big, setBig] = useState(null) // a photo shown large
+  const [showcasing, setShowcasing] = useState(false) // the showcase window
   const [details, setDetails] = useState(null) // { makeId, photoId }: one you made, with its name, sale and notes
   // the saved color options a make can use as its picture (not a piece's first save, which only marks its parts)
   const options = looks.filter((l) => !l.base && patterns.some((p) => p.id === l.patternId))
@@ -133,6 +136,7 @@ export default function Makes({ makes, setMakes, library, setLibrary, yarns, eye
         <div className="flex flex-wrap gap-2">
           <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search" aria-label="Search your makes and patterns"
             className="w-full rounded-full border border-line bg-card px-4 py-2 outline-none focus:border-accent sm:w-56" />
+          <Button variant="outline" onClick={() => setShowcasing(true)} disabled={!makes.length}>{'\u2728'} Showcase</Button>
           <Button onClick={() => setEditingMake({ make: { id: uid(), name: '', qty: 1, photoIds: [], lookId: null, patternId: null, yarnIds: [], materials: [], notes: '', created: Date.now() }, isNew: true })}>+ Add something I made</Button>
         </div>
       </header>
@@ -233,6 +237,8 @@ export default function Makes({ makes, setMakes, library, setLibrary, yarns, eye
         </div>
       </section>
 
+      {showcasing && <ShowcaseMaker makes={makes} setMakes={setMakes} makeTypes={makeTypes} yarnsById={yarnsById} looks={looks} patterns={patterns} eyes={eyes}
+        onClose={() => setShowcasing(false)} />}
       {details && (() => {
         const m = makes.find((x) => x.id === details.makeId)
         if (!m) return null
@@ -837,6 +843,120 @@ function PatternViewer({ pattern, library = [], usedBy, onClose, onEdit, onOpen 
         {pdf && <a href={pdf} download={`${pattern.name}.pdf`} className="rounded-full border border-line bg-card px-4 py-2 text-sm hover:border-accent hover:text-accent">⬇ Download</a>}
         {pattern.kind === 'link' && video && <a href={pattern.url} target="_blank" rel="noreferrer" className="rounded-full border border-line bg-card px-4 py-2 text-sm hover:border-accent hover:text-accent">Watch on YouTube ↗</a>}
         <Button variant="quiet" className="ml-auto" onClick={onEdit}>Edit</Button>
+      </div>
+    </Modal>
+  )
+}
+
+// The showcase: pick which makes go in and what it shows, then preview it or download it as one file to share.
+// It's a copy of your makes (pictures inside it); nobody who opens it can see or change anything else here.
+function ShowcaseMaker({ makes, setMakes, makeTypes, yarnsById, looks, patterns, eyes, onClose }) {
+  const [stored, setStored] = useStored('showcase', SHOWCASE_DEFAULTS)
+  const s = { ...SHOWCASE_DEFAULTS, ...stored }
+  const set = (changes) => setStored((prev) => ({ ...SHOWCASE_DEFAULTS, ...prev, ...changes }))
+  const [busy, setBusy] = useState('')
+  const inShow = makes.filter((m) => m.showcase !== false)
+  const toggle = (m) => setMakes((prev) => prev.map((x) => (x.id === m.id ? { ...x, showcase: x.showcase === false } : x)))
+  const setAll = (on) => setMakes((prev) => prev.map((x) => ({ ...x, showcase: on })))
+
+  // each make that's in, with its pictures read out of storage
+  async function gather() {
+    const yarnOf = (ids) => (ids ?? []).map((id) => yarnsById[id]).filter(Boolean)
+    const items = []
+    for (const m of inShow) {
+      const info = m.photoInfo ?? {}
+      const photos = []
+      for (const id of m.photoIds ?? []) {
+        const x = info[id] ?? {}
+        if (x.sold && !s.sold) continue
+        const f = await loadFile(id).catch(() => null)
+        if (!f?.dataUrl) continue
+        photos.push({ src: f.dataUrl, name: x.name ?? '', variant: x.variant ?? '', status: x.sold ? 'sold' : x.savingFor ? 'spoken' : null, yarn: yarnOf(x.yarnIds ?? m.yarnIds) })
+      }
+      const look = m.lookId && looks.find((l) => l.id === m.lookId)
+      const drawn = look ? await lookToDataUrl(look, patterns, yarnsById, eyes).catch(() => null) : null
+      items.push({
+        name: m.name, price: m.price, qty: m.qty ?? 0, types: makeTypes(m), yarn: yarnOf(m.yarnIds), photos,
+        picture: drawn ?? photos.find((p) => p.status !== 'sold')?.src ?? photos[0]?.src ?? null,
+      })
+    }
+    return items
+  }
+  async function make(preview) {
+    // a preview tab is opened right away (browsers block ones opened after waiting), then filled in
+    const tab = preview ? window.open('', '_blank') : null
+    setBusy(preview ? 'preview' : 'download')
+    try {
+      const html = buildShowcase(await gather(), s)
+      const url = URL.createObjectURL(new Blob([html], { type: 'text/html' }))
+      if (tab) tab.location.href = url
+      else {
+        const a = document.createElement('a')
+        a.href = url
+        a.download = `${(s.title || 'my makes').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'showcase'}.html`
+        a.click()
+      }
+      setTimeout(() => URL.revokeObjectURL(url), 60000)
+    } catch (e) {
+      tab?.close()
+      alert(`Couldn't make the showcase: ${e.message}`)
+    } finally { setBusy('') }
+  }
+
+  return (
+    <Modal title="Make a showcase" onClose={onClose} wide>
+      <p className="-mt-2 mb-4 text-sm text-muted">
+        A page of your makes to share: one file you can send, or drop on Netlify Drop for a link. It&apos;s a copy, so nobody can change anything here.
+        Your notes, who you&apos;re saving things for (it just says &ldquo;spoken for&rdquo;), dates, yarn stash, materials and patterns never go in.
+      </p>
+      <div className="grid gap-4 sm:grid-cols-2">
+        <label className="block text-sm font-medium">Title
+          <input value={s.title} onChange={(e) => set({ title: e.target.value })} className={field} />
+        </label>
+        <label className="block text-sm font-medium">How to reach me <span className="font-normal text-muted">(optional)</span>
+          <input value={s.contact} onChange={(e) => set({ contact: e.target.value })} placeholder="Message me on Instagram @…" className={field} />
+        </label>
+      </div>
+      <label className="mt-4 block text-sm font-medium">A few words at the top <span className="font-normal text-muted">(optional)</span>
+        <textarea value={s.intro} onChange={(e) => set({ intro: e.target.value })} rows={2} placeholder="Little crochet things, all handmade." className={field} />
+      </label>
+
+      <div className="mt-4 flex flex-wrap gap-x-6 gap-y-2 text-sm">
+        <label className="flex items-center gap-2"><input type="checkbox" checked={s.prices} onChange={(e) => set({ prices: e.target.checked })} /> Prices</label>
+        <label className="flex items-center gap-2"><input type="checkbox" checked={s.yarn} onChange={(e) => set({ yarn: e.target.checked })} /> The yarn each is made with</label>
+        <label className="flex items-center gap-2"><input type="checkbox" checked={s.sold} onChange={(e) => set({ sold: e.target.checked })} /> Sold ones, as examples</label>
+        <label className="flex items-center gap-2">How many I have:
+          <select value={s.stock} onChange={(e) => set({ stock: e.target.value })} className="rounded-full border border-line bg-card px-2 py-0.5">
+            <option value="available">Available / sold out</option>
+            <option value="count">The number available</option>
+            <option value="none">Don&apos;t say</option>
+          </select>
+        </label>
+      </div>
+
+      <fieldset className="mt-5">
+        <legend className="flex w-full items-center justify-between text-sm font-medium">
+          <span>What goes in <span className="font-normal text-muted">({inShow.length} of {makes.length})</span></span>
+          <span className="flex gap-3 text-xs font-normal">
+            <button type="button" onClick={() => setAll(true)} className="text-muted hover:text-accent">All</button>
+            <button type="button" onClick={() => setAll(false)} className="text-muted hover:text-accent">None</button>
+          </span>
+        </legend>
+        <div className="mt-2 grid max-h-56 gap-1 overflow-y-auto rounded-xl border border-line bg-page p-2 sm:grid-cols-2">
+          {makes.map((m) => (
+            <label key={m.id} className="flex items-center gap-2 rounded-lg px-2 py-1 text-sm hover:bg-card">
+              <input type="checkbox" checked={m.showcase !== false} onChange={() => toggle(m)} />
+              <span className="truncate">{m.name}</span>
+              {!m.lookId && !m.photoIds?.length && <span className="ml-auto shrink-0 text-xs text-muted">no picture</span>}
+            </label>
+          ))}
+        </div>
+      </fieldset>
+
+      <div className="mt-5 flex flex-wrap gap-2">
+        <Button onClick={() => make(false)} disabled={!!busy || !inShow.length}>{busy === 'download' ? 'Making it…' : '⬇ Download the showcase'}</Button>
+        <Button variant="outline" onClick={() => make(true)} disabled={!!busy || !inShow.length}>{busy === 'preview' ? 'Making it…' : '\u{1F440} Preview'}</Button>
+        <Button variant="quiet" className="ml-auto" onClick={onClose}>Close</Button>
       </div>
     </Modal>
   )

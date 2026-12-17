@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
-import { getPixels, labelPixels, paint, partColors } from '../color'
-import { drawEyes } from '../eyes'
+import { getPixels } from '../color'
+import { drawLook } from '../drawLook'
 import { loadLookParts, pieceOf } from '../store'
 
 // A saved look (one color option from the Saved page) drawn in its yarn and eyes, filling its box.
@@ -24,23 +24,7 @@ export default function LookImage({ look, patterns, yarnsById, eyes, className =
     if (!ready) return
     let live = true
     getPixels(pattern.dataUrl).then((image) => {
-      const canvas = ref.current
-      if (!live || !canvas) return
-      let labels, palette, eyesLabel = 0
-      if (look.mode === 'parts') {
-        labels = piece ? parts.mask : pattern.mask
-        if (labels?.length !== image.width * image.height) return
-        palette = partColors(image, labels, look.mapping.length - 1)
-        eyesLabel = ((piece ? parts.parts : pattern.parts)?.findIndex((p) => p.eyes) ?? -1) + 1
-      } else {
-        palette = look.palette
-        labels = labelPixels(image, palette)
-      }
-      canvas.width = image.width
-      canvas.height = image.height
-      const ctx = canvas.getContext('2d')
-      ctx.putImageData(paint(image, palette, labels, look.mapping, yarnsById, { shading: look.shading }), 0, 0)
-      if (look.mode === 'parts') drawEyes(ctx, labels, image.width, image.height, eyesLabel, eye)
+      if (live && ref.current) drawLook(ref.current, image, { look, pattern, parts: piece ? parts : null, yarnsById, eye })
     })
     return () => { live = false }
   }, [ready, look, pattern, piece, parts, yarnsById, eye])

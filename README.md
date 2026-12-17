@@ -17,7 +17,9 @@ npm run dev
 - **My makes**: the things you've made, with photos, how many you have on hand, the yarn, materials and pattern
   used, and notes. Click a make to unravel the photos of the ones you made; click a photo to name it, say
   which variant it is (flower jellyfish), who you're saving it for, the yarn in it, and when it sold. A sold
-  one's photo can stay as an example, or be let go and leave the sale as a tag. Below them, the **pattern library**: PDF patterns (read right on the page) and video or web
+  one's photo can stay as an example, or be let go and leave the sale as a tag. **✨ Showcase** makes a page of
+  your makes to share: one file (pictures inside) you can send or put online, a read-only copy that leaves out
+  notes, who things are saved for, dates, your stash, materials and patterns. Below them, the **pattern library**: PDF patterns (read right on the page) and video or web
   patterns by their link (YouTube plays on the page). Mark what a pattern is (fidget, plushie, scrunchie,
   clothing, bag) and whether it's a variant of another (Flower jellyfish of Jellyfish), then filter by either.
 - **Picture tool**: paste a screenshot (Ctrl + V), drop a picture, or click **+**. Then say what it is:
